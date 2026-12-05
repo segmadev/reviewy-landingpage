@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useCvChooser } from '../hooks/useCvChooser';
 import { Menu, X, LogOut, User, Settings, LayoutDashboard, ChevronDown } from 'lucide-react';
 import { Button } from './ui/Button';
 import { useAuth } from '../context/AuthContext';
@@ -11,6 +12,7 @@ const Navbar: React.FC = () => {
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const [authState, setAuthState] = useState({ isAuthenticated: false, user: null as any });
   const navigate = useNavigate();
+  const { openChooser, chooser } = useCvChooser();
   const location = useLocation();
   const { isAuthenticated, user, logout } = useAuth();
   const isLanding = location.pathname === '/';
@@ -207,9 +209,10 @@ const Navbar: React.FC = () => {
               <Button variant="ghost" size="md" onClick={() => navigate('/auth/login')}>
                 Login
               </Button>
-              <Button size="md" onClick={() => navigate('/builder')}>
+              <Button size="md" onClick={openChooser}>
                 Get Started
               </Button>
+              {chooser}
             </>
           )}
         </div>
@@ -286,7 +289,7 @@ const Navbar: React.FC = () => {
                     <Button variant="outline" size="md" className="w-full" onClick={() => { navigate('/auth/login'); setMobileOpen(false); }}>
                       Login
                     </Button>
-                    <Button size="md" className="w-full" onClick={() => { navigate('/builder'); setMobileOpen(false); }}>
+                    <Button size="md" className="w-full" onClick={() => { openChooser(); setMobileOpen(false); }}>
                       Get Started
                     </Button>
                   </>

@@ -1,10 +1,12 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
+import { useCvChooser } from '../hooks/useCvChooser';
 import { Button } from './ui/Button';
 
 const Hero: React.FC = () => {
   const navigate = useNavigate();
+  const { openChooser, chooser } = useCvChooser();
 
   return (
     <section className="relative pt-32 pb-16 lg:pt-48 lg:pb-12 overflow-hidden">
@@ -26,9 +28,10 @@ const Hero: React.FC = () => {
             </p>
 
             <div className="flex flex-col sm:flex-row gap-4 mb-10">
+              {chooser}
               <Button
                 size="lg"
-                onClick={() => navigate('/builder')}
+                onClick={openChooser}
                 className="px-8 py-4 text-base font-semibold"
               >
                 Start Building My CV

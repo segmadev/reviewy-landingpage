@@ -1,12 +1,12 @@
 import React from 'react';
 import { Upload, Briefcase } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useCvChooser } from '../hooks/useCvChooser';
 import { motion } from 'framer-motion';
 import { Section } from './ui/Section';
 import { Button } from './ui/Button';
 
 const HowItWorks: React.FC = () => {
-  const navigate = useNavigate();
+  const { openChooser, chooser } = useCvChooser();
   const steps = [
     {
       icon: Upload,
@@ -80,9 +80,10 @@ const HowItWorks: React.FC = () => {
             viewport={{ once: true }}
             className="flex justify-center"
           >
-            <Button size="lg" className="rounded-xl px-8 py-3 text-base font-medium shadow-lg hover:shadow-xl transition-shadow" onClick={() => navigate('/builder')}>
+            <Button size="lg" className="rounded-xl px-8 py-3 text-base font-medium shadow-lg hover:shadow-xl transition-shadow" onClick={openChooser}>
               Try It Out Now
             </Button>
+            {chooser}
           </motion.div>
         </motion.div>
       </div>

@@ -2,11 +2,13 @@ import React from 'react';
 import { ArrowRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
+import { useCvChooser } from '../hooks/useCvChooser';
 import { Button } from './ui/Button';
 import { Section } from './ui/Section';
 
 const ClosingCTA: React.FC = () => {
   const navigate = useNavigate();
+  const { openChooser, chooser } = useCvChooser();
 
   return (
     <Section className="bg-gradient-to-r from-primary/10 via-transparent to-primary/5 py-16 lg:py-24">
@@ -27,9 +29,10 @@ const ClosingCTA: React.FC = () => {
           </p>
 
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
+            {chooser}
             <Button
               size="lg"
-              onClick={() => navigate('/builder')}
+              onClick={openChooser}
               className="rounded-lg flex items-center justify-center gap-2"
             >
               Start Building Now
