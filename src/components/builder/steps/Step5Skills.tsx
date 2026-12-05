@@ -31,33 +31,27 @@ export default function Step5Skills() {
   const [custom, setCustom] = useBuilderInput('skill');
 
 
-  // Function to load AI suggestions
+  // Runs only from the "Get Suggestions" click, through the same credit gate as every AI feature.
   const loadAISuggestions = async () => {
     if (!state.jobDescription) {
       showError('Please complete Step 1 (Job Targeting) first');
       return;
     }
 
-    const cancelled = false;
     setLoadingSuggestions(true);
-
     try {
-      const response = await getAISkillSuggestions(state.jobDescription, skills, conversationId);
-      if (!cancelled) {
-        const newSuggestions = response.items.filter((s) => !skills.includes(s));
-        setSuggestions(newSuggestions);
-        setReasoning(response.reasoning);
-        rememberConversation(response.conversationId);
-      }
-    } catch (error) {
-      if (!cancelled) {
-        console.error('Failed to get AI suggestions:', error);
-        showError('Failed to load AI suggestions');
-      }
+      await paymentGate.gateAIFeature(
+        'Skills',
+        () => getAISkillSuggestions(state.jobDescription, skills, conversationId),
+        'skills',
+        (response) => {
+          setSuggestions(response.items.filter((s) => !skills.includes(s)));
+          setReasoning(response.reasoning);
+          rememberConversation(response.conversationId);
+        }
+      );
     } finally {
-      if (!cancelled) {
-        setLoadingSuggestions(false);
-      }
+      setLoadingSuggestions(false);
     }
   };
 
@@ -263,6 +257,7 @@ export default function Step5Skills() {
         onPaymentSuccess={paymentGate.retryAfterPayment}
         aiFeatureName={paymentGate.aiFeatureName}
         requiredCredits={paymentGate.requiredCredits}
+        hasPendingRetry={paymentGate.hasPendingRequest}
       />
     </motion.div>
     <UndoRemovalToast pending={undo.pending} onUndo={undo.undo} onDismiss={undo.dismiss} />

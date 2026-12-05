@@ -255,6 +255,7 @@ export default function Step7Additional({ onFinish }: Step7AdditionalProps) {
         onPaymentSuccess={paymentGate.retryAfterPayment}
         aiFeatureName={paymentGate.aiFeatureName}
         requiredCredits={paymentGate.requiredCredits}
+        hasPendingRetry={paymentGate.hasPendingRequest}
       />
     </motion.div>
   );

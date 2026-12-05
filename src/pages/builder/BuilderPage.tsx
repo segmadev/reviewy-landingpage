@@ -20,7 +20,9 @@ import Step4Education from '../../components/builder/steps/Step4Education';
 import Step5Skills from '../../components/builder/steps/Step5Skills';
 import Step6Summary from '../../components/builder/steps/Step6Summary';
 import Step7Additional, { type AdditionalInfoSubmission } from '../../components/builder/steps/Step7Additional';
-import { submitCV, getResumeById, getUserCreditBalance, convertResumeToNew, ResumeNotFoundError } from '../../services/api';
+import { submitCV, getResumeById, convertResumeToNew, ResumeNotFoundError } from '../../services/api';
+import { useCredits } from '../../hooks/useCredits';
+import { hasSubscription } from '../../services/creditBalance';
 import { HttpError } from '../../services/http-client';
 import { upsertCV, clearActiveCV } from '../../services/cvLibrary';
 import { BUILDER_CACHE_KEY, waitForBuilderSave } from '../../hooks/useAutoSave';
@@ -100,7 +102,6 @@ function BuilderInner() {
   const [showSteps,      setShowSteps]      = useState(false);
   const [showDesign,     setShowDesign]     = useState(false);
   const [isLoadingCV,    setIsLoadingCV]    = useState(false);
-  const [showWatermark,  setShowWatermark]  = useState(!isAuthenticated);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [showResumeNotFoundModal, setShowResumeNotFoundModal] = useState(false);
   const [resumeNotFoundId, setResumeNotFoundId] = useState<string>('');
@@ -150,26 +151,9 @@ function BuilderInner() {
     };
   }, [id, user?.id, isAuthenticated, state.submittedCvId, dispatch, showError]);
 
-  // Check user's credit balance to determine if watermark should be shown
-  useEffect(() => {
-    if (!isAuthenticated || !user?.id) {
-      setShowWatermark(true);
-      return;
-    }
-
-    const checkCredits = async () => {
-      try {
-        const balance = await getUserCreditBalance(user.id);
-        const hasCredits = (balance.totalCreditsAllocated || 0) > 0;
-        setShowWatermark(!hasCredits);
-      } catch (error) {
-        console.error('Failed to check credits:', error);
-        setShowWatermark(true);
-      }
-    };
-
-    checkCredits();
-  }, [isAuthenticated, user?.id]);
+  // Watermark stays until the shared balance shows an active subscription.
+  const { balance: creditBalance } = useCredits();
+  const showWatermark = !isAuthenticated || !hasSubscription(creditBalance);
 
   const currentStep = state.currentStep;
 

@@ -4,7 +4,9 @@ import { Download, FileText, Image, FileType2, Loader2, Lock } from 'lucide-reac
 import { downloadAsPDF, downloadAsDoc, downloadAsImage } from '../../services/downloadCV';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { getUserCreditBalance } from '../../services/api';
+import { refreshCredits } from '../../services/creditStore';
+import { hasSubscription } from '../../services/creditBalance';
+import PaymentModal from '../PaymentModal';
 
 interface Props {
   /** Ref to the FULL-SCALE (unscaled) CV element used for image/PDF capture */
@@ -18,38 +20,35 @@ interface Props {
   label?: string;
 }
 
+type DownloadFormat = 'pdf' | 'doc' | 'image';
+
 const FORMATS = [
   { id: 'pdf',   icon: FileText,  label: 'PDF Document',  sub: '.pdf via print' },
   { id: 'doc',   icon: FileType2, label: 'Word Document',  sub: '.doc'           },
   { id: 'image', icon: Image,     label: 'PNG Image',      sub: '.png'           },
 ] as const;
 
+const PAYWALL_FEATURE = 'CV downloads';
+
 export default function DownloadMenu({ printRef, filename = 'My CV', className = '', triggerStyle, label = 'Download' }: Props) {
   const { isAuthenticated, user } = useAuth();
   const { error: showError } = useToast();
   const [open,    setOpen]    = useState(false);
-  const [loading, setLoading] = useState<string | null>(null);
-  const [hasCredits, setHasCredits] = useState(false);
+  const [loading, setLoading] = useState<DownloadFormat | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [showPaywall, setShowPaywall] = useState(false);
+  const [subscribed, setSubscribed] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
-  // Check if user has credits allocated
+  // Background check only drives the lock icon. Every action re-checks the balance first.
   useEffect(() => {
     if (!isAuthenticated || !user?.id) {
-      setHasCredits(false);
+      setSubscribed(false);
       return;
     }
-
-    const checkCredits = async () => {
-      try {
-        const balance = await getUserCreditBalance(user.id);
-        setHasCredits((balance.totalCreditsAllocated || 0) > 0);
-      } catch (error) {
-        console.error('Failed to check credits:', error);
-        setHasCredits(false);
-      }
-    };
-
-    checkCredits();
+    refreshCredits(user.id)
+      .then((balance) => setSubscribed(hasSubscription(balance)))
+      .catch(() => setSubscribed(false));
   }, [isAuthenticated, user?.id]);
 
   // Close on outside click
@@ -60,54 +59,84 @@ export default function DownloadMenu({ printRef, filename = 'My CV', className =
     return () => document.removeEventListener('mousedown', h);
   }, [open]);
 
-  const handleDownloadClick = () => {
-    if (!isAuthenticated) {
-      showError('Please sign in to download your CV');
-      return;
+  /**
+   * Checks the server right now. Subscribed users continue, everyone else sees the subscription paywall.
+   * A failed check is reported as such, never as a missing subscription.
+   */
+  const checkAccess = async (): Promise<'allowed' | 'paywall' | 'failed'> => {
+    if (!user?.id) return 'paywall';
+    setChecking(true);
+    try {
+      const balance = await refreshCredits(user.id);
+      const allowed = hasSubscription(balance);
+      setSubscribed(allowed);
+      return allowed ? 'allowed' : 'paywall';
+    } catch {
+      showError('We could not verify your subscription. Please try again.');
+      return 'failed';
+    } finally {
+      setChecking(false);
     }
-    if (!hasCredits) {
-      showError('You need to have a paid subscription to download your CV');
-      return;
-    }
-    setOpen(v => !v);
   };
 
-  const handleFormat = async (fmt: 'pdf' | 'doc' | 'image') => {
+  const handleDownloadClick = async () => {
     if (!isAuthenticated) {
       showError('Please sign in to download your CV');
       return;
     }
-    if (!hasCredits) {
-      showError('You need to have a paid subscription to download your CV');
+    if (open) {
+      setOpen(false);
       return;
     }
+    const access = await checkAccess();
+    if (access === 'paywall') setShowPaywall(true);
+    if (access === 'allowed') setOpen(true);
+  };
+
+  const runDownload = (fmt: DownloadFormat) => {
     if (!printRef.current) return;
-    setLoading(fmt);
-    setOpen(false);
-    try {
-      if (fmt === 'pdf')   downloadAsPDF(printRef.current, filename);
-      if (fmt === 'doc')   downloadAsDoc(printRef.current, filename);
-      if (fmt === 'image') await downloadAsImage(printRef.current, filename);
-    } finally {
-      setLoading(null);
+    if (fmt === 'pdf') downloadAsPDF(printRef.current, filename);
+    if (fmt === 'doc') downloadAsDoc(printRef.current, filename);
+    if (fmt === 'image') {
+      setLoading(fmt);
+      void downloadAsImage(printRef.current, filename)
+        .catch(() => showError('We could not create the PNG. Please try again.'))
+        .finally(() => setLoading(null));
     }
   };
+
+  const handleFormat = async (fmt: DownloadFormat) => {
+    if (!isAuthenticated) {
+      showError('Please sign in to download your CV');
+      return;
+    }
+    setOpen(false);
+    const access = await checkAccess();
+    if (access === 'paywall') {
+      setShowPaywall(true);
+      return;
+    }
+    if (access !== 'allowed') return;
+    runDownload(fmt);
+  };
+
+  const busy = !!loading || checking;
 
   return (
     <div className="relative" ref={ref}>
       <button
         onClick={handleDownloadClick}
-        disabled={!!loading}
+        disabled={busy}
         className={`flex items-center gap-2 font-semibold text-sm transition-opacity hover:opacity-90 disabled:opacity-60 ${className}`}
         style={triggerStyle}
-        title={!isAuthenticated ? 'Sign in to download your CV' : ''}
+        title={!isAuthenticated ? 'Sign in to download your CV' : !subscribed ? 'Subscribe to download your CV' : ''}
       >
-        {loading
+        {busy
           ? <Loader2 className="w-4 h-4 animate-spin" />
-          : !isAuthenticated
+          : !isAuthenticated || !subscribed
           ? <Lock className="w-4 h-4" />
           : <Download className="w-4 h-4" />}
-        {loading ? 'Preparing…' : label}
+        {loading ? 'Preparing…' : checking ? 'Checking…' : label}
       </button>
 
       <AnimatePresence>
@@ -143,6 +172,14 @@ export default function DownloadMenu({ printRef, filename = 'My CV', className =
           </motion.div>
         )}
       </AnimatePresence>
+
+      <PaymentModal
+        isOpen={showPaywall}
+        onClose={() => setShowPaywall(false)}
+        onPaymentSuccess={() => setShowPaywall(false)}
+        aiFeatureName={PAYWALL_FEATURE}
+        creditsFor={PAYWALL_FEATURE}
+      />
     </div>
   );
 }

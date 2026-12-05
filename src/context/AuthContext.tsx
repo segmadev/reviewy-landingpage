@@ -4,6 +4,7 @@ import { STORAGE_KEYS } from '../config/api.config';
 import { tokenManager, http, SESSION_EXPIRED_EVENT } from '../services/http-client';
 import { getUserProfile } from '../services/api';
 import { clearSignedInUserStorage } from '../services/userSessionStorage';
+import { resetCredits } from '../services/creditStore';
 
 interface AuthState {
   user: User | null;
@@ -156,6 +157,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     tokenManager.clearTokens();
     clearSignedInUserStorage();
+    resetCredits();
     setState({
       accessToken: null,
       refreshToken: null,

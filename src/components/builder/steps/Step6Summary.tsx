@@ -94,10 +94,8 @@ export default function Step6Summary() {
 
     await paymentGate.gateAIFeature(
       'Professional Summary',
-      async () => {
-        return await generateSummary(state.jobDescription, contentToSend, conversationId);
-      },
-      10,
+      () => generateSummary(state.jobDescription, contentToSend, conversationId),
+      'professionalSummary',
       (response) => {
         setSummary(response.items[0] || '');
         setReasoning(response.reasoning);
@@ -263,6 +261,7 @@ export default function Step6Summary() {
         onPaymentSuccess={paymentGate.retryAfterPayment}
         aiFeatureName={paymentGate.aiFeatureName}
         requiredCredits={paymentGate.requiredCredits}
+        hasPendingRetry={paymentGate.hasPendingRequest}
       />
     </motion.div>
   );

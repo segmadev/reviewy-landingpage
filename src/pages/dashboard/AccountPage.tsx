@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Camera, Eye, EyeOff, Save, Lock, User, Menu, X, LogOut, Trash2, AlertTriangle } from 'lucide-react';
+import { Camera, Eye, EyeOff, Save, Lock, User, Menu, X, LogOut, Trash2, AlertTriangle, Sparkles } from 'lucide-react';
 import DashboardSidebar from '../../components/dashboard/DashboardSidebar';
 import { useAuth } from '../../context/AuthContext';
 import { updateProfile, changePassword, deleteAccount } from '../../services/api';
+import CreditsSummary from '../../components/credits/CreditsSummary';
 
-type Tab = 'personal' | 'security';
+type Tab = 'personal' | 'security' | 'credits';
 
 // ── Field ─────────────────────────────────────────────────────────────────────
 function Field({
@@ -371,6 +372,7 @@ export default function AccountPage() {
               {([
                 { id: 'personal' as Tab, label: 'Personal Info', icon: User },
                 { id: 'security' as Tab, label: 'Security',      icon: Lock },
+                { id: 'credits' as Tab, label: 'Credits',         icon: Sparkles },
               ] as { id: Tab; label: string; icon: typeof User }[]).map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
@@ -391,7 +393,9 @@ export default function AccountPage() {
 
             {/* Form body */}
             <div className="p-4 sm:p-6">
-              {tab === 'personal' ? (
+              {tab === 'credits' ? (
+                <CreditsSummary />
+              ) : tab === 'personal' ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   <Field label="Full Name"    value={fullName}  onChange={setFullName}  placeholder="Jane Doe" />
                   <Field label="Email"        value={email}     onChange={setEmail}     placeholder="jane@example.com" />

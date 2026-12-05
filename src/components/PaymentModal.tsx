@@ -13,7 +13,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Loader2, CheckCircle2, Mail, Lock, Eye, EyeOff, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { getActiveProducts, loginJobSeeker, registerUser, initiatePayment, verifyPayment, type SignupData } from '../services/api';
+import { getActiveProducts, loginJobSeeker, registerUser, initiatePayment, verifyPayment, type SignupData, type SignupTokens, type VerificationPending } from '../services/api';
+import { refreshCredits } from '../services/creditStore';
+import SignupVerificationStep from './auth/SignupVerificationStep';
 import { Button } from './ui/Button';
 import type { Product } from '../types/resume';
 import LegalConsentCheckbox from './legal/LegalConsentCheckbox';
@@ -25,6 +27,10 @@ interface PaymentModalProps {
   onPaymentSuccess: () => void;
   aiFeatureName: string;
   requiredCredits?: number;
+  /** True only when a user-initiated AI request is waiting on this payment. Enables the automatic retry. */
+  hasPendingRetry?: boolean;
+  /** What the credits unlock, shown in the plan copy. Defaults to AI suggestions. */
+  creditsFor?: string;
 }
 
 type ModalStep = 'auth' | 'products' | 'payment-processing' | 'payment-success';
@@ -35,7 +41,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   onClose,
   onPaymentSuccess: _onPaymentSuccess,
   aiFeatureName,
-  // requiredCredits = 10,
+  hasPendingRetry = false,
+  creditsFor = 'AI suggestions',
 }) => {
   const { isAuthenticated, user, login, fetchProfile } = useAuth();
   const { error: showError, success: showSuccess } = useToast();
@@ -68,12 +75,21 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     password: '',
   });
   const [hasAcceptedLegal, setHasAcceptedLegal] = useState(false);
+  const [verification, setVerification] = useState<VerificationPending | null>(null);
 
   // Stable refs so the effect doesn't re-run when parent re-renders
   const onPaymentSuccessRef = useRef(_onPaymentSuccess);
   const onCloseRef = useRef(onClose);
   useEffect(() => { onPaymentSuccessRef.current = _onPaymentSuccess; }, [_onPaymentSuccess]);
   useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
+  const hasPendingRetryRef = useRef(hasPendingRetry);
+  useEffect(() => { hasPendingRetryRef.current = hasPendingRetry; }, [hasPendingRetry]);
+
+  /** A confirmed payment refreshes the shared balance and, only if a user request is waiting, retries it once. */
+  const handlePaymentConfirmed = () => {
+    if (user?.id) void refreshCredits(user.id).catch(() => undefined);
+    if (hasPendingRetryRef.current) onPaymentSuccessRef.current();
+  };
 
   // Load products when modal opens and user is authenticated
   useEffect(() => {
@@ -95,7 +111,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
             // Auto-retry the AI request after a short delay
             setTimeout(() => {
-              onPaymentSuccessRef.current();
+              handlePaymentConfirmed();
               onCloseRef.current();
             }, 2000);
             return;
@@ -161,6 +177,25 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     }
   };
 
+  /** Completes signup with tokens from a normal signup or a verified code, then shows the products. */
+  const completeSignup = async (tokens: SignupTokens) => {
+    login(tokens.accessToken, tokens.refreshToken, undefined);
+
+    try {
+      await fetchProfile(tokens.accessToken);
+    } catch (profileErr) {
+      console.error('Profile fetch error:', profileErr);
+    }
+
+    showSuccess('Account created successfully!');
+
+    const prods = await getActiveProducts();
+    setProducts(prods);
+    setStep('products');
+    setSignupForm({ email: '', password: '' });
+    setHasAcceptedLegal(false);
+  };
+
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
@@ -180,22 +215,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       };
 
       const res = await registerUser(signupData);
-      login(res.accessToken, res.refreshToken, undefined);
-
-      try {
-        await fetchProfile(res.accessToken);
-      } catch (profileErr) {
-        console.error('Profile fetch error:', profileErr);
+      if (res.status === 'verification_required') {
+        setVerification(res);
+        return;
       }
-
-      showSuccess('Account created successfully!');
-
-      // Load products after signup
-      const prods = await getActiveProducts();
-      setProducts(prods);
-      setStep('products');
-      setSignupForm({ email: '', password: '' });
-      setHasAcceptedLegal(false);
+      await completeSignup(res);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Signup failed. Please try again.';
       setAuthError(message);
@@ -203,6 +227,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     } finally {
       setLoading(false);
     }
+  };
+
+  const restartSignup = (message?: string) => {
+    setVerification(null);
+    setAuthError(message ?? '');
   };
 
   const handleSelectProduct = async (product: Product) => {
@@ -254,7 +283,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
               // Auto-retry the AI request after a short delay
               setTimeout(() => {
-                onPaymentSuccessRef.current();
+                handlePaymentConfirmed();
                 onCloseRef.current();
               }, 2000);
             }
@@ -296,7 +325,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
         // Auto-retry the AI request after a short delay
         setTimeout(() => {
-          onPaymentSuccessRef.current();
+          handlePaymentConfirmed();
           onCloseRef.current();
         }, 2000);
       }
@@ -359,7 +388,13 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                   </div>
                 )}
 
-                {authMode === 'login' ? (
+                {verification ? (
+                  <SignupVerificationStep
+                    verification={verification}
+                    onVerified={(tokens) => { void completeSignup(tokens); }}
+                    onRestart={restartSignup}
+                  />
+                ) : authMode === 'login' ? (
                   <form onSubmit={handleLogin} noValidate className="space-y-4">
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -525,7 +560,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                     Get AI Credits
                   </p>
                   <p className="text-gray-500 text-sm leading-relaxed">
-                    You need <strong className="text-gray-700">credits</strong> to use <strong className="text-gray-700">AI suggestions</strong>. Choose a plan that best fits your needs.
+                    You need <strong className="text-gray-700">credits</strong> to use <strong className="text-gray-700">{creditsFor}</strong>. Choose a plan that best fits your needs.
                   </p>
                 </div>
 

@@ -108,10 +108,8 @@ export default function Step3WorkHistory() {
 
     await paymentGate.gateAIFeature(
       'Key Achievements / Responsibilities',
-      async () => {
-        return await getAIBulletPoints(state.jobDescription, [targetEntry], conversationId);
-      },
-      10,
+      () => getAIBulletPoints(state.jobDescription, [targetEntry], conversationId),
+      'workExperience',
       (response) => {
         setAiBullets(response.items);
         rememberConversation(response.conversationId);
@@ -447,6 +445,7 @@ export default function Step3WorkHistory() {
         onPaymentSuccess={paymentGate.retryAfterPayment}
         aiFeatureName={paymentGate.aiFeatureName}
         requiredCredits={paymentGate.requiredCredits}
+        hasPendingRetry={paymentGate.hasPendingRequest}
       />
     </motion.div>
     <UndoRemovalToast pending={undo.pending} onUndo={undo.undo} onDismiss={undo.dismiss} />

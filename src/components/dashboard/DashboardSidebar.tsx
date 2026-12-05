@@ -2,6 +2,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LayoutDashboard, FilePlus, Layers, LogOut, User } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useStartNewCV } from '../../hooks/useStartNewCV';
+import CreditsSummary from '../credits/CreditsSummary';
 
 const navItems = [
   { label: 'My CVs',        href: '/dashboard',          icon: LayoutDashboard },
@@ -55,6 +56,9 @@ export default function DashboardSidebar({ isMobile = false, onItemClick }: Dash
             <p className="text-gray-900 text-sm font-semibold truncate">{user?.fullName ?? 'Job Seeker'}</p>
             <p className="text-gray-400 text-xs truncate">{user?.email ?? ''}</p>
           </div>
+        </div>
+        <div className="mt-3">
+          <CreditsSummary compact />
         </div>
       </div>
 

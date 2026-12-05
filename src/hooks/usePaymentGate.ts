@@ -1,210 +1,158 @@
 /**
- * Payment Gate Hook
- * Handles credit checking and payment modal flow for AI features
- * Integrates with backend payment endpoints
+ * Payment gate for AI features.
+ *
+ * Flow:
+ *  1. A user click runs the gate. Nothing runs automatically.
+ *  2. Signed-out users, or users without enough credits for this field, see the paywall.
+ *     The request is kept so it can run once after a confirmed payment.
+ *  3. Otherwise the AI request runs. On success the shared balance is updated at once.
+ *  4. A credit error from the backend (code "50") opens the paywall, never a generic error.
  */
 
-import { useState, useCallback } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { getUserCreditBalance } from '../services/api';
+import {
+  canUseField,
+  creditCostFor,
+  creditErrorReason,
+  isInsufficientCreditsError,
+} from '../services/creditBalance';
+import { getCreditSnapshot, recordCreditUsage, refreshCredits } from '../services/creditStore';
+import { HttpError } from '../services/http-client';
 
-interface CreditCheckResult {
-  hasCredits: boolean;
-  balance: number;
-  required: number;
+interface PendingRequest {
+  featureName: string;
+  fieldName: string;
+  apiCall: () => Promise<unknown>;
+  onSuccess?: (result: never) => void;
 }
 
 interface PaymentGateState {
   showPaymentModal: boolean;
   aiFeatureName: string;
   requiredCredits: number;
-  userBalance: number;
-  isPendingRetry: boolean;
+}
+
+const CLOSED: PaymentGateState = { showPaymentModal: false, aiFeatureName: '', requiredCredits: 1 };
+
+function errorMessage(error: unknown, fallback: string): string {
+  if (error instanceof HttpError) return creditErrorReason(error) ?? error.message ?? fallback;
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
 }
 
 /**
- * Hook to manage payment gating for AI features
- * Checks credits and handles payment flow
+ * Gates one AI feature. `fieldName` is the backend field whose credits are charged
+ * (for example "workExperience", "skills", "professionalSummary").
  */
 export const usePaymentGate = () => {
   const { isAuthenticated, user } = useAuth();
   const { error: showError } = useToast();
 
-  const [state, setState] = useState<PaymentGateState>({
-    showPaymentModal: false,
-    aiFeatureName: '',
-    requiredCredits: 10,
-    userBalance: 0,
-    isPendingRetry: false,
-  });
+  const [state, setState] = useState<PaymentGateState>(CLOSED);
+  const [hasPendingRequest, setHasPendingRequest] = useState(false);
+  const pendingRef = useRef<PendingRequest | null>(null);
+  const busyRef = useRef(false);
 
-  const [pendingRequest, setPendingRequest] = useState<{
-    apiCall: () => Promise<any>;
-    onSuccess: (result: any) => void;
-  } | null>(null);
+  const openPaywall = useCallback((request: PendingRequest, requiredCredits: number) => {
+    pendingRef.current = request;
+    setHasPendingRequest(true);
+    setState({ showPaymentModal: true, aiFeatureName: request.featureName, requiredCredits });
+  }, []);
 
-  /**
-   * Check if user has sufficient credits
-   * Returns credit balance info
-   */
-  const checkCredits = useCallback(
-    async (requiredCredits: number = 10): Promise<CreditCheckResult> => {
-      if (!isAuthenticated || !user?.id) {
-        return { hasCredits: false, balance: 0, required: requiredCredits };
-      }
-
+  /** Runs the request, records the usage on success and handles a credit error from the backend. */
+  const execute = useCallback(
+    async (request: PendingRequest, userId: string) => {
+      const cost = creditCostFor(getCreditSnapshot().balance, request.fieldName);
       try {
-        // Fetch user credit balance from backend using API service
-        const creditBalance = await getUserCreditBalance(user.id);
-        const balance = creditBalance.totalCreditsRemaining || 0;
-
-        return {
-          hasCredits: balance >= requiredCredits,
-          balance,
-          required: requiredCredits,
-        };
+        const result = await request.apiCall();
+        (request.onSuccess as ((value: unknown) => void) | undefined)?.(result);
+        recordCreditUsage(userId, request.fieldName, cost);
+        void refreshCredits(userId).catch(() => undefined);
+        return result;
       } catch (error) {
-        console.error('Credit check failed:', error);
-        showError('Failed to check credits. Please try again.');
-        return { hasCredits: false, balance: 0, required: requiredCredits };
+        if (isInsufficientCreditsError(error)) {
+          openPaywall(request, cost);
+          return null;
+        }
+        showError(errorMessage(error, 'Failed to get AI suggestions. Please try again.'));
+        return null;
       }
     },
-    [isAuthenticated, user?.id, showError]
+    [openPaywall, showError]
   );
 
-  /**
-   * Gate an AI feature with credit checking and payment flow
-   * If user lacks credits, shows payment modal and retries after payment
-   */
   const gateAIFeature = useCallback(
-    async (
+    async <T,>(
       featureName: string,
-      apiCall: () => Promise<any>,
-      requiredCredits: number = 10,
-      onSuccess?: (result: any) => void
-    ) => {
-      // Step 1: Check if user is authenticated
-      if (!isAuthenticated) {
-        // Show payment modal with login step
-        setState((prev) => ({
-          ...prev,
-          showPaymentModal: true,
-          aiFeatureName: featureName,
-          requiredCredits,
-        }));
+      apiCall: () => Promise<T>,
+      fieldName: string,
+      onSuccess?: (result: T) => void
+    ): Promise<T | null> => {
+      if (busyRef.current) return null;
+      busyRef.current = true;
 
-        // Store pending request for retry after payment
-        setPendingRequest({
-          apiCall,
-          onSuccess: onSuccess || (() => {}),
-        });
+      const request: PendingRequest = {
+        featureName,
+        fieldName,
+        apiCall: apiCall as () => Promise<unknown>,
+        onSuccess: onSuccess as PendingRequest['onSuccess'],
+      };
 
-        return null;
-      }
-
-      // Step 2: Check credit balance
-      const creditCheck = await checkCredits(requiredCredits);
-
-      if (!creditCheck.hasCredits) {
-        // User needs to buy credits
-        setState((prev) => ({
-          ...prev,
-          showPaymentModal: true,
-          aiFeatureName: featureName,
-          requiredCredits,
-          userBalance: creditCheck.balance,
-        }));
-
-        // Store pending request for retry after payment
-        setPendingRequest({
-          apiCall,
-          onSuccess: onSuccess || (() => {}),
-        });
-
-        return null;
-      }
-
-      // Step 3: User has credits, execute the API call
       try {
-        const result = await apiCall();
-        onSuccess?.(result);
-        return result;
-      } catch (error: any) {
-        // Check if error is insufficient credits (code 50)
-        if (error.response?.data?.code === '50') {
-          const creditError = error.response.data;
-          setState((prev) => ({
-            ...prev,
-            showPaymentModal: true,
-            aiFeatureName: featureName,
-            requiredCredits: requiredCredits || 10,
-          }));
-
-          setPendingRequest({
-            apiCall,
-            onSuccess: onSuccess || (() => {}),
-          });
-
-          showError(creditError.reason);
+        if (!isAuthenticated || !user?.id) {
+          openPaywall(request, creditCostFor(null, fieldName));
           return null;
         }
 
-        throw error;
+        // Always check the server first, so a stale balance never opens the paywall for a paid user.
+        let balance;
+        try {
+          balance = await refreshCredits(user.id);
+        } catch {
+          showError('We could not check your credits. Please try again.');
+          return null;
+        }
+
+        if (!canUseField(balance, fieldName)) {
+          openPaywall(request, creditCostFor(balance, fieldName));
+          return null;
+        }
+
+        return (await execute(request, user.id)) as T | null;
+      } finally {
+        busyRef.current = false;
       }
     },
-    [isAuthenticated, checkCredits, showError]
+    [isAuthenticated, user?.id, openPaywall, execute, showError]
   );
 
-  /**
-   * Called after successful payment
-   * Retries the pending AI request
-   */
+  /** Called after a confirmed payment. Retries the one request that was waiting, exactly once. */
   const retryAfterPayment = useCallback(async () => {
-    if (!pendingRequest) return;
+    const request = pendingRef.current;
+    if (!request) return;
+    pendingRef.current = null;
+    setHasPendingRequest(false);
+    setState(CLOSED);
 
-    setState((prev) => ({
-      ...prev,
-      showPaymentModal: false,
-      isPendingRetry: true,
-    }));
+    if (!user?.id) return;
+    await execute(request, user.id);
+  }, [execute, user?.id]);
 
-    try {
-      const result = await pendingRequest.apiCall();
-      pendingRequest.onSuccess(result);
-      setPendingRequest(null);
-    } catch (error) {
-      console.error('Retry after payment failed:', error);
-      showError('Failed to retry the request. Please try again.');
-      setState((prev) => ({
-        ...prev,
-        isPendingRetry: false,
-      }));
-    }
-  }, [pendingRequest, showError]);
-
-  /**
-   * Close payment modal without proceeding
-   */
+  /** Closing the paywall cancels the waiting request. Nothing is retried later without a new click. */
   const closePaymentModal = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      showPaymentModal: false,
-    }));
-    // Don't clear pending request - allow user to retry
+    pendingRef.current = null;
+    setHasPendingRequest(false);
+    setState(CLOSED);
   }, []);
 
   return {
-    // State
     showPaymentModal: state.showPaymentModal,
     aiFeatureName: state.aiFeatureName,
     requiredCredits: state.requiredCredits,
-    userBalance: state.userBalance,
-    isPendingRetry: state.isPendingRetry,
-
-    // Functions
+    hasPendingRequest,
     gateAIFeature,
-    checkCredits,
     retryAfterPayment,
     closePaymentModal,
   };
