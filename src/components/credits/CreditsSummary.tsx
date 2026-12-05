@@ -1,5 +1,7 @@
-import { Link } from 'react-router-dom';
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Sparkles } from 'lucide-react';
+import PaymentModal from '../PaymentModal';
 import { useCredits } from '../../hooks/useCredits';
 import { hasSubscription } from '../../services/creditBalance';
 import type { CreditFieldUsage } from '../../services/api';
@@ -63,6 +65,7 @@ function FieldRow({ field }: { field: CreditFieldUsage }) {
  */
 export default function CreditsSummary({ compact = false }: { compact?: boolean }) {
   const { balance, loading, error, refresh } = useCredits();
+  const [purchaseOpen, setPurchaseOpen] = useState(false);
 
   if (compact) {
     if (!balance) {
@@ -110,8 +113,9 @@ export default function CreditsSummary({ compact = false }: { compact?: boolean 
           </>
         )}
 
-        <Link
-          to="/dashboard/account"
+        <button
+          type="button"
+          onClick={() => setPurchaseOpen(true)}
           className={`mt-3 flex w-full items-center justify-center rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
             outOfCredits
               ? 'bg-[#58AF24] text-white hover:bg-[#4a9a1f]'
@@ -119,7 +123,18 @@ export default function CreditsSummary({ compact = false }: { compact?: boolean 
           }`}
         >
           {outOfCredits ? 'Buy credits' : 'Buy more credits'}
-        </Link>
+        </button>
+        {purchaseOpen &&
+          createPortal(
+            <PaymentModal
+              isOpen
+              onClose={() => setPurchaseOpen(false)}
+              onPaymentSuccess={() => setPurchaseOpen(false)}
+              aiFeatureName="AI credits"
+              creditsFor="AI suggestions and CV downloads"
+            />,
+            document.body,
+          )}
       </div>
     );
   }
