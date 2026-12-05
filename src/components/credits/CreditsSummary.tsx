@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { Sparkles } from 'lucide-react';
 import { useCredits } from '../../hooks/useCredits';
 import { hasSubscription } from '../../services/creditBalance';
@@ -65,13 +66,61 @@ export default function CreditsSummary({ compact = false }: { compact?: boolean 
 
   if (compact) {
     if (!balance) {
-      return <p className="text-xs text-gray-400">{loading ? 'Checking credits…' : 'Credits unavailable'}</p>;
+      return (
+        <div className="rounded-xl border border-gray-100 bg-gray-50 px-3 py-3">
+          <p className="text-xs text-gray-400">{loading ? 'Checking your AI credits…' : 'AI credits unavailable'}</p>
+        </div>
+      );
     }
+
+    const subscribed = hasSubscription(balance);
+    const remaining = balance.totalCreditsRemaining;
+    const outOfCredits = !subscribed || remaining <= 0;
+    const usedPercent = Math.round(clampPercent(balance.overallUsagePercentage));
+
     return (
-      <p className="flex items-center gap-1.5 text-xs font-medium text-gray-600" data-testid="credit-chip">
-        <Sparkles className="h-3.5 w-3.5 text-[#68AE24]" aria-hidden="true" />
-        {balance.totalCreditsRemaining} of {balance.totalCreditsAllocated} AI credits left
-      </p>
+      <div
+        data-testid="credit-chip"
+        className={`rounded-xl border p-3 ${outOfCredits ? 'border-amber-200 bg-amber-50' : 'border-[#CFE8B4] bg-[#F4FAEC]'}`}
+      >
+        <div className="flex items-center justify-between">
+          <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+            <Sparkles className="h-3.5 w-3.5 text-[#58AF24]" aria-hidden="true" />
+            AI credits
+          </span>
+          {subscribed && <span className="text-[11px] font-semibold text-gray-500">{usedPercent}% used</span>}
+        </div>
+
+        {outOfCredits ? (
+          <>
+            <p className="mt-1.5 text-sm font-semibold text-gray-900">
+              {subscribed ? 'No credits left' : 'No credits yet'}
+            </p>
+            <p className="mt-0.5 text-xs text-gray-600">Buy credits to use AI suggestions and download your CV.</p>
+          </>
+        ) : (
+          <>
+            <p className="mt-1 text-gray-900">
+              <span className="text-2xl font-bold leading-none">{remaining}</span>
+              <span className="ml-1 text-xs text-gray-500">of {balance.totalCreditsAllocated} left</span>
+            </p>
+            <div className="mt-2.5">
+              <UsageBar percent={balance.overallUsagePercentage} label="Overall credits used" />
+            </div>
+          </>
+        )}
+
+        <Link
+          to="/dashboard/account"
+          className={`mt-3 flex w-full items-center justify-center rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+            outOfCredits
+              ? 'bg-[#58AF24] text-white hover:bg-[#4a9a1f]'
+              : 'bg-white text-[#3f8a17] ring-1 ring-[#CFE8B4] hover:bg-[#F4FAEC]'
+          }`}
+        >
+          {outOfCredits ? 'Buy credits' : 'Buy more credits'}
+        </Link>
+      </div>
     );
   }
 
