@@ -86,12 +86,12 @@ export default function CvChoiceModal({ isOpen, onClose }: CvChoiceModalProps) {
       const resume = await uploadResume(file, controller.signal);
       dispatch({ type: 'LOAD_CV', payload: resume });
       setActiveCV(resume.id);
-      success('Resume uploaded and details extracted. Review your information before finishing.');
+      success('CV uploaded and details extracted. Review your information before finishing.');
       onClose();
       navigate(`/builder/${resume.id}`);
     } catch (error) {
       if (controller.signal.aborted) return;
-      const message = error instanceof Error ? error.message : 'Resume upload failed. Please try again.';
+      const message = error instanceof Error ? error.message : 'CV upload failed. Please try again.';
       setValidationError(message);
       showError(message);
     } finally {

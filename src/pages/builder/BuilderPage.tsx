@@ -284,7 +284,7 @@ function BuilderInner() {
 
       const result = await convertResumeToNew({ ...state, workExperience: cleanedWorkExperience });
 
-      success('Resume converted to new successfully!');
+      success('CV converted to new successfully!');
       dispatch({ type: 'MARK_COMPLETE', payload: result.cvId });
       clearBuilderDraft(user?.id ?? null, state.draftId);
       localStorage.setItem(STORAGE_KEYS.RESUMED_ID, result.cvId);
@@ -293,7 +293,7 @@ function BuilderInner() {
       setShowResumeNotFoundModal(false);
       navigate(`/builder/result/${result.cvId}`);
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Failed to convert resume';
+      const message = error instanceof Error ? error.message : 'Failed to convert CV';
       showError(message);
     } finally {
       setIsConvertingResume(false);

@@ -50,11 +50,11 @@ export default function ResumeUploadCard() {
       const resume = await uploadResume(file, controller.signal);
       dispatch({ type: 'LOAD_CV', payload: resume });
       setActiveCV(resume.id);
-      success('Resume uploaded and details extracted. Review your information before finishing.');
+      success('CV uploaded and details extracted. Review your information before finishing.');
       navigate(`/builder/${resume.id}`);
     } catch (error) {
       if (controller.signal.aborted) return;
-      const message = error instanceof Error ? error.message : 'Resume upload failed. Please try again.';
+      const message = error instanceof Error ? error.message : 'CV upload failed. Please try again.';
       setValidationError(message);
       showError(message);
     } finally {
@@ -71,7 +71,7 @@ export default function ResumeUploadCard() {
             <span className="inline-flex items-center rounded-full bg-white px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#4B8F1D] shadow-sm">
               Already have a CV?
             </span>
-            <h2 className="mt-4 text-xl font-bold text-[#10210A] sm:text-2xl">Upload your resume</h2>
+            <h2 className="mt-4 text-xl font-bold text-[#10210A] sm:text-2xl">Upload your CV</h2>
             <p className="mt-2 max-w-md text-sm leading-6 text-[#52604C]">
               We’ll extract your contact details, experience, education and skills, then place them into the builder for you to review.
             </p>
@@ -98,7 +98,7 @@ export default function ResumeUploadCard() {
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#E8F4DE] text-[#58A51F]">
               <UploadCloud className="h-6 w-6" />
             </div>
-            <p className="mt-3 text-sm font-bold text-gray-900">Drop your resume here or click to browse</p>
+            <p className="mt-3 text-sm font-bold text-gray-900">Drop your CV here or click to browse</p>
             <p className="mt-1 text-xs text-gray-500">PDF or DOCX</p>
             <input ref={inputRef} type="file" accept={RESUME_FILE_ACCEPT} onChange={handleInput} className="sr-only" />
           </div>
@@ -111,7 +111,7 @@ export default function ResumeUploadCard() {
                 <p className="text-xs text-gray-500">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
               </div>
               {!isUploading && (
-                <button type="button" onClick={() => setFile(null)} aria-label="Remove selected resume" className="rounded-lg p-1.5 text-gray-400 hover:bg-white hover:text-red-500">
+                <button type="button" onClick={() => setFile(null)} aria-label="Remove selected CV" className="rounded-lg p-1.5 text-gray-400 hover:bg-white hover:text-red-500">
                   <X className="h-4 w-4" />
                 </button>
               )}

@@ -123,7 +123,7 @@ function DeleteAccountModal({
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="mt-0.5">•</span>
-                  <span>All saved CVs and resumes</span>
+                  <span>All saved CVs</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="mt-0.5">•</span>

@@ -34,7 +34,7 @@ export class ResumeNotFoundError extends Error {
   public readonly resumeId: string;
 
   constructor(resumeId: string) {
-    super(`Resume not found on backend. Would you like to convert it to a new resume?`);
+    super(`CV not found on backend. Would you like to convert it to a new CV?`);
     this.name = 'ResumeNotFoundError';
     this.resumeId = resumeId;
   }
@@ -201,7 +201,7 @@ export async function saveBuilderStep(resumeId: string, data: BuilderStepPayload
   } catch (error) {
     if (error instanceof HttpError) {
       console.error(`[API] saveBuilderStep failed with HTTP ${error.status}:`, error.message);
-      throw new Error('Failed to save resume. Please try again.');
+      throw new Error('Failed to save CV. Please try again.');
     }
     console.error('[API] saveBuilderStep unexpected error:', error);
     throw error;
@@ -232,7 +232,7 @@ export async function convertResumeToNew(data: ResumeData): Promise<{ cvId: stri
     return { cvId: response.id };
   } catch (error) {
     if (error instanceof HttpError) {
-      const message = (error.data as { message?: string })?.message || 'Failed to create new resume.';
+      const message = (error.data as { message?: string })?.message || 'Failed to create new CV.';
       console.error('[API] convertResumeToNew failed:', message);
       throw new Error(message);
     }
@@ -303,7 +303,7 @@ export async function getUserResumes(): Promise<SavedCV[]> {
     return (Array.isArray(response) ? response : []).map((cv) => normalizeSavedCV(cv));
   } catch (error) {
     if (error instanceof HttpError) {
-      throw new Error('Failed to load resumes.');
+      throw new Error('Failed to load CVs.');
     }
     throw error;
   }
@@ -319,7 +319,7 @@ export async function uploadResume(file: File, signal?: AbortSignal): Promise<Sa
   } catch (error) {
     if (error instanceof HttpError) {
       const message = (error.data as { message?: string } | null)?.message;
-      throw new Error(message || 'We could not upload this resume. Please check the file and try again.');
+      throw new Error(message || 'We could not upload this CV. Please check the file and try again.');
     }
     throw error;
   }
@@ -331,7 +331,7 @@ export async function getResumeById(id: string): Promise<SavedCV> {
     return normalizeSavedCV(response);
   } catch (error) {
     if (error instanceof HttpError) {
-      throw new Error('Failed to load resume.');
+      throw new Error('Failed to load CV.');
     }
     throw error;
   }
@@ -342,7 +342,7 @@ export async function deleteResume(id: string): Promise<void> {
     await http.delete(ENDPOINTS.DELETE_RESUME(id));
   } catch (error) {
     if (error instanceof HttpError) {
-      throw new Error('Failed to delete resume.');
+      throw new Error('Failed to delete CV.');
     }
     throw error;
   }

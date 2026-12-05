@@ -35,16 +35,16 @@ export default function ResumeNotFoundModal({
         </div>
 
         {/* Title */}
-        <h3 className="text-xl font-bold text-gray-900 text-center mb-2">Resume Not Found</h3>
+        <h3 className="text-xl font-bold text-gray-900 text-center mb-2">CV Not Found</h3>
 
         {/* Message */}
         <p className="text-gray-600 text-center text-sm mb-4">
-          The resume (ID: <span className="font-mono text-xs bg-gray-100 px-2 py-1 rounded">{resumeId}</span>)
+          The CV (ID: <span className="font-mono text-xs bg-gray-100 px-2 py-1 rounded">{resumeId}</span>)
           could not be found on the server.
         </p>
 
         <p className="text-gray-600 text-center text-sm mb-6">
-          This can happen if the resume was deleted or there's a sync issue. Would you like to save this as a new resume?
+          This can happen if the CV was deleted or there's a sync issue. Would you like to save this as a new CV?
         </p>
 
         {/* Action buttons */}
@@ -76,7 +76,7 @@ export default function ResumeNotFoundModal({
             ) : (
               <>
                 <Check className="w-4 h-4" />
-                Convert to New Resume
+                Convert to New CV
               </>
             )}
           </Button>

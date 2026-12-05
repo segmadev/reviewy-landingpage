@@ -22,7 +22,7 @@ function unwrapResume(response: unknown): Partial<SavedCV> {
 export function normalizeUploadedResume(response: unknown, sourceFileName: string): SavedCV {
   const resume = unwrapResume(response);
   if (!resume.id || typeof resume.id !== 'string') {
-    throw new Error('The uploaded resume was created without an ID. Please try again.');
+    throw new Error('The uploaded CV was created without an ID. Please try again.');
   }
 
   const now = new Date().toISOString();
