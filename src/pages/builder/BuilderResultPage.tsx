@@ -13,6 +13,9 @@ import { useBuilder } from '../../context/BuilderContext';
 import { upsertCV, generateCVId } from '../../services/cvLibrary';
 import { clearBuilderDraftTracking } from '../../hooks/useAutoSave';
 import { getResumeById } from '../../services/api';
+import { loadBuilderDraft } from '../../services/builderDraftStorage';
+import { normalizeSavedCV } from '../../services/savedCvNormalizer';
+import { useAuth } from '../../context/AuthContext';
 import type { SavedCV } from '../../types/resume';
 
 const STEPS = [
@@ -29,6 +32,7 @@ export default function BuilderResultPage() {
   const navigate = useNavigate();
   const { cvId } = useParams<{ cvId: string }>();
   const { state, dispatch } = useBuilder();
+  const { user } = useAuth();
 
   const printRef   = useRef<HTMLDivElement>(null); // hidden full-scale for download
   const [showModal, setShowModal] = useState(false);
@@ -39,7 +43,9 @@ export default function BuilderResultPage() {
     if (cvId && cvId !== state.submittedCvId) {
       getResumeById(cvId)
         .then(cv => {
-          setLoadedCV(cv);
+          // Sections the backend omits fall back to this device's copy, so downloads keep them.
+          const localCopy = user?.id ? loadBuilderDraft(user.id, cvId) : null;
+          setLoadedCV(normalizeSavedCV(cv, localCopy));
           console.log('[Result] Loaded CV from backend:', cvId);
         })
         .catch(error => {
@@ -47,7 +53,7 @@ export default function BuilderResultPage() {
           // Fall back to state data if fetch fails
         });
     }
-  }, [cvId, state.submittedCvId]);
+  }, [cvId, state.submittedCvId, user?.id]);
 
   // Render only data loaded from the API or entered in the active builder.
   const cvData = loadedCV || state;

@@ -9,7 +9,7 @@ import {
   saveBuilderDraft,
   hasBuilderProgress,
 } from '../services/builderDraftStorage';
-import { getAnonymousDraft, saveAnonymousDraft } from '../services/anonymousSession';
+import { deleteAnonymousDraft, getAnonymousDraft, saveAnonymousDraft } from '../services/anonymousSession';
 import { ensureUniqueEntityIds } from '../utils/entityIds';
 
 export interface BuilderState extends ResumeData {
@@ -285,6 +285,9 @@ export function BuilderProvider({ children }: { children: React.ReactNode }) {
       saveBuilderDraft(owner, next);
     } else if (!owner && action.type !== 'NEW_CV' && hasBuilderProgress(next)) {
       saveAnonymousDraft(next);
+    } else if (!owner && action.type === 'NEW_CV') {
+      // A new anonymous CV replaces the saved one; otherwise it would reappear on reload.
+      deleteAnonymousDraft();
     }
     rawDispatch({ type: 'REPLACE_STATE', payload: next });
   }, []);
