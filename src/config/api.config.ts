@@ -27,6 +27,8 @@ export const STORAGE_KEYS = {
 export const ENDPOINTS = {
   // Auth
   SIGNUP: '/user/signup',
+  SIGNUP_VERIFY: '/user/signup/verify',
+  SIGNUP_RESEND: '/user/signup/resend',
   LOGIN: '/user/login',
   PASSWORD_RESET_INITIATE: '/user/password-reset/initiate',
   LOGOUT: (userId: string) => `/user/logout/${userId}`,

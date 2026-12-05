@@ -11,7 +11,23 @@ import { ENDPOINTS } from '../config/api.config';
 import { normalizeUploadedResume } from './resumeUpload';
 import { getApiErrorMessage, getSignupErrorMessage } from './apiErrorMessages';
 import { serializeWorkExperienceForAI } from './aiSuggestionContext';
-import { isPresentDate, PRESENT_DATE } from '../utils/dateFields';
+import { sanitizeResumePayload } from './payloadSanitizer';
+import {
+  parseSignupTokens,
+  parseVerificationPending,
+  classifyResendReason,
+  classifyVerifyReason,
+  SEND_FAILED_MESSAGE,
+  SignupOtpError,
+  type SignupResult,
+  type SignupTokens,
+  type VerificationPending,
+} from './signupVerification';
+import { emptyCreditBalance } from './creditBalance';
+import { normalizeSavedCV } from './savedCvNormalizer';
+
+export { SignupOtpError };
+export type { SignupResult, SignupTokens, VerificationPending };
 
 // Custom error for when resume is not found on backend
 export class ResumeNotFoundError extends Error {
@@ -39,21 +55,71 @@ export interface SignupData {
   password: string;
 }
 
-export async function registerUser(data: SignupData): Promise<{ accessToken: string; refreshToken: string; tokenType: string }> {
+/** Reason text from an error body; the backend sends it as `reason` (fallback: `message`). */
+function getReason(error: HttpError): string {
+  const data = error.data as { reason?: unknown; message?: unknown } | null;
+  if (typeof data?.reason === 'string' && data.reason.trim()) return data.reason;
+  if (typeof data?.message === 'string' && data.message.trim()) return data.message;
+  return error.message;
+}
+
+/**
+ * Public signup. Returns tokens (201, verification off) or a pending verification (202, verification on).
+ * Login, admin/expert signups and password reset do not use this path.
+ */
+export async function registerUser(data: SignupData): Promise<SignupResult> {
   try {
-    const response = (await http.post(ENDPOINTS.SIGNUP, data)) as {
-      accessToken: string;
-      refreshToken: string;
-      tokenType: string;
-    };
-    return {
-      accessToken: response.accessToken,
-      refreshToken: response.refreshToken,
-      tokenType: response.tokenType,
-    };
+    const response = await http.post(ENDPOINTS.SIGNUP, data);
+    const pending = parseVerificationPending(response);
+    if (pending) return pending;
+
+    const tokens = parseSignupTokens(response);
+    if (tokens) return tokens;
+
+    throw new Error('Signup failed. Please try again.');
   } catch (error) {
     if (error instanceof HttpError) {
+      if (error.status === 503) throw new SignupOtpError('send_failed', SEND_FAILED_MESSAGE);
       throw new Error(getSignupErrorMessage(error));
+    }
+    throw error;
+  }
+}
+
+/** Confirms the emailed code. A 201 returns the same tokens as a normal signup. */
+export async function verifySignupOtp(verificationId: string, otp: string): Promise<SignupTokens> {
+  try {
+    const response = await http.post(ENDPOINTS.SIGNUP_VERIFY, { verificationId, otp });
+    const tokens = parseSignupTokens(response);
+    if (!tokens) throw new Error('Verification failed. Please try again.');
+    return tokens;
+  } catch (error) {
+    if (error instanceof HttpError) {
+      if (error.status === 400) {
+        const reason = getReason(error);
+        throw new SignupOtpError(classifyVerifyReason(reason), reason);
+      }
+      throw new SignupOtpError('other', 'Verification failed. Please try again.');
+    }
+    throw error;
+  }
+}
+
+/** Sends a new code. Each new code replaces the previous one. */
+export async function resendSignupOtp(verificationId: string): Promise<VerificationPending> {
+  try {
+    const response = await http.post(ENDPOINTS.SIGNUP_RESEND, { verificationId });
+    const pending = parseVerificationPending(response);
+    if (!pending) throw new Error('Could not send a new code. Please try again.');
+    return pending;
+  } catch (error) {
+    if (error instanceof HttpError) {
+      if (error.status === 503) throw new SignupOtpError('send_failed', SEND_FAILED_MESSAGE);
+      if (error.status === 400) {
+        const reason = getReason(error);
+        throw new SignupOtpError(classifyResendReason(reason), reason);
+      }
+      throw new SignupOtpError('other', 'Could not send a new code. Please try again.');
     }
     throw error;
   }
@@ -108,18 +174,9 @@ export async function logoutUser(): Promise<void> {
 
 type BuilderStepPayload = Partial<ResumeData> & { aiConversationId?: string | null };
 
+// Builder-only tags and blank placeholder entries never reach the backend; unset dates are omitted.
 function toBackendPayload<T extends BuilderStepPayload>(data: T): T {
-  // Undefined keys are omitted from JSON, so these builder-only tags never reach the backend.
-  if (!data.workExperience) return { ...data, aiSkills: undefined };
-  return {
-    ...data,
-    aiSkills: undefined,
-    workExperience: data.workExperience.map(entry => ({
-      ...entry,
-      aiResponsibilities: undefined,
-      endDate: isPresentDate(entry.endDate) ? PRESENT_DATE : entry.endDate,
-    })),
-  } as T;
+  return sanitizeResumePayload(data);
 }
 
 export async function saveBuilderStep(resumeId: string, data: BuilderStepPayload): Promise<string> {
@@ -242,8 +299,8 @@ export async function submitCV(resumeId: string, data: ResumeData): Promise<{ cv
 
 export async function getUserResumes(): Promise<SavedCV[]> {
   try {
-    const response = (await http.get(ENDPOINTS.GET_USER_RESUMES)) as SavedCV[];
-    return response;
+    const response = (await http.get(ENDPOINTS.GET_USER_RESUMES)) as Partial<SavedCV>[];
+    return (Array.isArray(response) ? response : []).map((cv) => normalizeSavedCV(cv));
   } catch (error) {
     if (error instanceof HttpError) {
       throw new Error('Failed to load resumes.');
@@ -270,8 +327,8 @@ export async function uploadResume(file: File, signal?: AbortSignal): Promise<Sa
 
 export async function getResumeById(id: string): Promise<SavedCV> {
   try {
-    const response = (await http.get(ENDPOINTS.GET_RESUME(id))) as SavedCV;
-    return response;
+    const response = (await http.get(ENDPOINTS.GET_RESUME(id))) as Partial<SavedCV>;
+    return normalizeSavedCV(response);
   } catch (error) {
     if (error instanceof HttpError) {
       throw new Error('Failed to load resume.');
@@ -517,6 +574,10 @@ export async function getUserCreditBalance(userId: string): Promise<CreditBalanc
     )) as CreditBalance;
     return response;
   } catch (error) {
+    // No credit record yet means nothing has been purchased, not a failed lookup.
+    if (error instanceof HttpError && error.status === 404) {
+      return emptyCreditBalance(userId);
+    }
     if (error instanceof HttpError) {
       throw new Error('Failed to load credit balance.');
     }

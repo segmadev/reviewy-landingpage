@@ -57,6 +57,22 @@ const clearTokens = (): void => {
   }
 };
 
+const NON_REFRESHABLE_PREFIXES = [
+  '/user/login',
+  '/user/signup',
+  '/user/refresh-token',
+  '/user/password-reset',
+];
+
+/** Whether a 401 on this endpoint should trigger a token refresh. */
+export function isRefreshableRequest(endpoint: string): boolean {
+  return !NON_REFRESHABLE_PREFIXES.some((prefix) => endpoint.startsWith(prefix));
+}
+
+function hasSessionTokens(): boolean {
+  return Boolean(getStoredToken('access') || getStoredToken('refresh'));
+}
+
 // Global token refresh flag to prevent multiple refresh attempts
 let isRefreshing = false;
 let refreshSubscribers: Array<(refreshed: boolean) => void> = [];
@@ -117,9 +133,9 @@ async function refreshAccessToken(): Promise<boolean> {
     notifySessionExpired();
     return false;
   } catch (error) {
-    console.error('Token refresh failed:', error);
-    clearTokens();
-    notifySessionExpired();
+    // A network failure says nothing about the session itself. Keep the stored tokens so the
+    // next request can refresh again; only a refresh the server rejects ends the session.
+    console.error('Token refresh failed (network):', error);
     return false;
   } finally {
     isRefreshing = false;
@@ -167,8 +183,9 @@ export async function httpClient(
     console.log(`[HTTP] ${method} request to: ${url}`);
     let response = await fetch(url, fetchOptions);
 
-    // Handle 401 - token expired, try refresh
-    if (response.status === 401 && accessToken) {
+    // Handle 401 - token expired, refresh once and retry. Auth endpoints answer 401 for wrong
+    // credentials, so they never trigger a refresh.
+    if (response.status === 401 && isRefreshableRequest(endpoint) && hasSessionTokens()) {
       // An explicit logout may finish while this request is still in flight.
       // Do not turn that expected 401 into a session-expired prompt.
       if (authGenerationAtRequestStart !== authStorageGeneration) {
@@ -182,8 +199,12 @@ export async function httpClient(
         finalHeaders.Authorization = `Bearer ${newToken}`;
         response = await fetch(url, { ...fetchOptions, headers: finalHeaders });
       } else {
-        // The refresh owner clears credentials and emits one global prompt.
-        console.warn('[HTTP] Token refresh failed, throwing UnauthorizedError');
+        // A rejected refresh already cleared credentials and emitted the one global prompt.
+        // A network failure keeps the tokens, so report it as a connection problem instead.
+        console.warn('[HTTP] Token refresh failed');
+        if (hasSessionTokens()) {
+          throw new HttpError(0, null, 'Network error. Please check your connection.');
+        }
         throw new HttpError(401, null, 'Session expired. Please login again.');
       }
     }
