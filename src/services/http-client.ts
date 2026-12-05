@@ -181,7 +181,28 @@ export async function httpClient(
 
   try {
     console.log(`[HTTP] ${method} request to: ${url}`);
-    let response = await fetch(url, fetchOptions);
+    let response: Response;
+    try {
+      response = await fetch(url, fetchOptions);
+    } catch (fetchError) {
+      // The gateway's 401 can lack CORS headers. The browser then hides the status and rejects
+      // the fetch with a TypeError, so a stale token looks like a network failure. For an
+      // authenticated request, try one refresh and retry before reporting a network error.
+      const sentToken = Boolean(finalHeaders.Authorization);
+      if (!(fetchError instanceof TypeError) || !sentToken || !isRefreshableRequest(endpoint) || !hasSessionTokens()) {
+        throw fetchError;
+      }
+      if (authGenerationAtRequestStart !== authStorageGeneration) {
+        throw new HttpError(401, null, 'Unauthorized');
+      }
+      const refreshedAfterBlock = await refreshAccessToken();
+      if (!refreshedAfterBlock) {
+        if (hasSessionTokens()) throw fetchError;
+        throw new HttpError(401, null, 'Session expired. Please login again.');
+      }
+      finalHeaders.Authorization = `Bearer ${getStoredToken('access')}`;
+      response = await fetch(url, { ...fetchOptions, headers: finalHeaders });
+    }
 
     // Handle 401 - token expired, refresh once and retry. Auth endpoints answer 401 for wrong
     // credentials, so they never trigger a refresh.

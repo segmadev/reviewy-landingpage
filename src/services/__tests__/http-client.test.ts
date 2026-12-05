@@ -118,3 +118,75 @@ describe('token refresh on 401', () => {
     expect(isRefreshableRequest('/user/refresh-token')).toBe(false);
   });
 });
+
+describe('blocked 401 (no CORS header) looks like a network error', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, 'old-access');
+    localStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, 'refresh-1');
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** Mimics the browser: a 401 without CORS headers rejects the fetch with a TypeError. */
+  function mockBlockedFetch(
+    handler: (url: string, init: RequestInit) => Response | Promise<Response> | 'blocked',
+  ) {
+    const fn = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const result = handler(urlOf(input), init ?? {});
+      if (result === 'blocked') return Promise.reject(new TypeError('Failed to fetch'));
+      return Promise.resolve(result);
+    });
+    vi.stubGlobal('fetch', fn);
+    return fn;
+  }
+
+  it('refreshes and retries when the stale token is blocked, instead of reporting a network error', async () => {
+    const fetchMock = mockBlockedFetch((url, init) => {
+      if (url.endsWith('/user/refresh-token')) return json({ accessToken: 'new-access', refreshToken: 'refresh-2' });
+      const auth = (init.headers as Record<string, string>).Authorization;
+      return auth === 'Bearer new-access' ? json({ balance: 5 }) : 'blocked';
+    });
+
+    const result = await httpClient('/internal/ai-credits/user-balance/u1/usage');
+
+    expect(result).toEqual({ balance: 5 });
+    expect(callsTo(fetchMock, '/user/refresh-token')).toHaveLength(1);
+    expect(localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN)).toBe('new-access');
+  });
+
+  it('ends the session when the refresh is rejected after a blocked request', async () => {
+    const expired = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, expired);
+    mockBlockedFetch((url) => (url.endsWith('/user/refresh-token') ? json({ message: 'refresh expired' }, 401) : 'blocked'));
+
+    await expect(httpClient('/internal/ai-credits/user-balance/u1/usage')).rejects.toMatchObject({ status: 401 });
+
+    expect(expired).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN)).toBeNull();
+    window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
+  });
+
+  it('still reports a network error and keeps the session when the user is genuinely offline', async () => {
+    mockBlockedFetch(() => 'blocked');
+
+    await expect(httpClient('/internal/ai-credits/user-balance/u1/usage')).rejects.toMatchObject({
+      status: 0,
+      message: 'Network error. Please check your connection.',
+    });
+
+    expect(localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN)).toBe('old-access');
+    expect(localStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN)).toBe('refresh-1');
+  });
+
+  it('does not refresh for unauthenticated requests that fail with a TypeError', async () => {
+    localStorage.clear();
+    const fetchMock = mockBlockedFetch(() => 'blocked');
+
+    await expect(httpClient('/product/active')).rejects.toMatchObject({ status: 0 });
+
+    expect(callsTo(fetchMock, '/user/refresh-token')).toHaveLength(0);
+  });
+});
