@@ -3,7 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Mail, Lock, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { loginJobSeeker, registerUser, type SignupData } from '../../services/api';
+import { loginJobSeeker, registerUser, type SignupData, type SignupTokens, type VerificationPending } from '../../services/api';
+import SignupVerificationStep from '../auth/SignupVerificationStep';
 import { Button } from '../ui/Button';
 import LegalConsentCheckbox from '../legal/LegalConsentCheckbox';
 
@@ -39,6 +40,7 @@ export default function FinishLoginModal({
   const [loginForm, setLoginForm] = useState({ email: '', password: '' });
   const [signupForm, setSignupForm] = useState({ email: '', password: '' });
   const [hasAcceptedLegal, setHasAcceptedLegal] = useState(false);
+  const [verification, setVerification] = useState<VerificationPending | null>(null);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,6 +74,26 @@ export default function FinishLoginModal({
     }
   };
 
+  /** Completes signup with tokens from a normal signup or a verified code. */
+  const completeSignup = async (tokens: SignupTokens) => {
+    login(tokens.accessToken, tokens.refreshToken, undefined);
+
+    try {
+      await fetchProfile(tokens.accessToken);
+    } catch (profileErr) {
+      console.error('Profile fetch error:', profileErr);
+    }
+
+    showSuccess('Account created successfully!');
+    setSignupForm({ email: '', password: '' });
+    setHasAcceptedLegal(false);
+
+    setTimeout(() => {
+      onLoginSuccess();
+      onClose();
+    }, 500);
+  };
+
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
@@ -92,22 +114,11 @@ export default function FinishLoginModal({
       };
 
       const res = await registerUser(signupData);
-      login(res.accessToken, res.refreshToken, undefined);
-
-      try {
-        await fetchProfile(res.accessToken);
-      } catch (profileErr) {
-        console.error('Profile fetch error:', profileErr);
+      if (res.status === 'verification_required') {
+        setVerification(res);
+        return;
       }
-
-      showSuccess('Account created successfully!');
-      setSignupForm({ email: '', password: '' });
-      setHasAcceptedLegal(false);
-
-      setTimeout(() => {
-        onLoginSuccess();
-        onClose();
-      }, 500);
+      await completeSignup(res);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Signup failed. Please try again.';
       setAuthError(message);
@@ -115,6 +126,11 @@ export default function FinishLoginModal({
     } finally {
       setLoading(false);
     }
+  };
+
+  const restartSignup = (message?: string) => {
+    setVerification(null);
+    setAuthError(message ?? '');
   };
 
   return (
@@ -165,7 +181,13 @@ export default function FinishLoginModal({
                   </div>
                 )}
 
-                {authMode === 'login' ? (
+                {verification ? (
+                  <SignupVerificationStep
+                    verification={verification}
+                    onVerified={(tokens) => { void completeSignup(tokens); }}
+                    onRestart={restartSignup}
+                  />
+                ) : authMode === 'login' ? (
                   // LOGIN FORM
                   <form onSubmit={handleLogin} noValidate className="space-y-4">
                     <div>

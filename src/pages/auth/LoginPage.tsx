@@ -3,7 +3,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Mail, Lock, Eye, EyeOff } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
-import { loginJobSeeker, registerUser, type SignupData } from '../../services/api';
+import { loginJobSeeker, registerUser, type SignupData, type SignupTokens, type VerificationPending } from '../../services/api';
+import SignupVerificationStep from '../../components/auth/SignupVerificationStep';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import LegalConsentCheckbox from '../../components/legal/LegalConsentCheckbox';
@@ -31,6 +32,7 @@ export default function LoginPage() {
     password: '',
   });
   const [hasAcceptedLegal, setHasAcceptedLegal] = useState(false);
+  const [verification, setVerification] = useState<VerificationPending | null>(null);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -84,6 +86,23 @@ export default function LoginPage() {
     }
   };
 
+  /** Stores tokens for a completed signup (verification off, or after a verified code) and goes to the dashboard. */
+  const completeSignup = async (tokens: SignupTokens) => {
+    login(tokens.accessToken, tokens.refreshToken, undefined);
+
+    try {
+      await fetchProfile(tokens.accessToken);
+    } catch (profileErr) {
+      // Continue anyway - user can fill in profile details later
+      console.error('Profile fetch after signup failed:', profileErr);
+    }
+
+    success('Account created successfully!');
+    setTimeout(() => {
+      navigate('/dashboard');
+    }, 500);
+  };
+
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -103,28 +122,12 @@ export default function LoginPage() {
       };
 
       const res = await registerUser(signupData);
-      console.log('✓ Signup successful, tokens received');
-
-      // Store tokens and update auth state (user will be fetched separately)
-      login(res.accessToken, res.refreshToken, undefined);
-      console.log('✓ Tokens stored');
-
-      // Fetch complete profile after signup - pass token directly
-      console.log('→ Fetching complete profile...');
-      try {
-        await fetchProfile(res.accessToken);
-        console.log('✓ Profile fetched successfully');
-      } catch (profileErr) {
-        const profileErrMsg = profileErr instanceof Error ? profileErr.message : 'Failed to fetch profile';
-        console.error('✗ PROFILE FETCH ERROR:', profileErrMsg);
-        // Continue anyway - user can fill in profile details later
+      if (res.status === 'verification_required') {
+        // Nothing is created until the emailed code is confirmed.
+        setVerification(res);
+        return;
       }
-
-      success('Account created successfully!');
-      // Redirect to dashboard
-      setTimeout(() => {
-        navigate('/dashboard');
-      }, 500);
+      await completeSignup(res);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Signup failed. Please try again.';
       setError(message);
@@ -132,6 +135,12 @@ export default function LoginPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const restartSignup = (message?: string) => {
+    setVerification(null);
+    setError(message ?? '');
+    if (message) showError(message);
   };
 
   return (
@@ -162,7 +171,13 @@ export default function LoginPage() {
             </div>
           )}
 
-          {isSignup ? (
+          {verification ? (
+            <SignupVerificationStep
+              verification={verification}
+              onVerified={(tokens) => { void completeSignup(tokens); }}
+              onRestart={restartSignup}
+            />
+          ) : isSignup ? (
             // SIGNUP FORM
             <form onSubmit={handleSignup} noValidate className="space-y-4">
               <div>
@@ -303,6 +318,7 @@ export default function LoginPage() {
                   type="button"
                   onClick={() => {
                     setIsSignup(false);
+                    setVerification(null);
                     setError('');
                   }}
                   className="text-primary font-medium hover:underline"
@@ -317,6 +333,7 @@ export default function LoginPage() {
                   type="button"
                   onClick={() => {
                     setIsSignup(true);
+                    setVerification(null);
                     setError('');
                   }}
                   className="text-primary font-medium hover:underline"
