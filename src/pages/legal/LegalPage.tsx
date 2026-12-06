@@ -16,6 +16,8 @@ import {
   type LegalDocumentSlug,
   type LegalLink,
 } from '../../config/legal';
+import LegalMarkdown from '../../components/legal/LegalMarkdown';
+import { fetchLegalContent, hasRemoteLegalContent } from '../../services/legalContent';
 
 interface LegalPageProps {
   document: LegalDocumentSlug;
@@ -29,13 +31,42 @@ const DOCUMENT_ICONS: Record<LegalLink['href'], LucideIcon> = {
   '/refunds': ReceiptText,
 };
 
+interface RemoteState {
+  slug: LegalDocumentSlug;
+  status: 'loading' | 'ready' | 'error';
+  markdown: string;
+}
+
 export default function LegalPage({ document: slug }: LegalPageProps) {
   const content = LEGAL_DOCUMENTS[slug];
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const hasRemote = hasRemoteLegalContent(slug);
+  const [remote, setRemote] = useState<RemoteState | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  // Ignore state left over from a previously viewed document.
+  const current = remote?.slug === slug ? remote : null;
 
   useEffect(() => {
     document.title = `${content.title} — ReviewyMe`;
   }, [content.title]);
+
+  useEffect(() => {
+    if (!hasRemote) return;
+    const controller = new AbortController();
+    fetchLegalContent(slug, controller.signal)
+      .then((markdown) => {
+        if (!controller.signal.aborted) setRemote({ slug, status: 'ready', markdown });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setRemote({ slug, status: 'error', markdown: '' });
+      });
+    return () => controller.abort();
+  }, [slug, hasRemote, attempt]);
+
+  const retry = () => {
+    setRemote({ slug, status: 'loading', markdown: '' });
+    setAttempt((value) => value + 1);
+  };
 
   return (
     <main className="relative isolate min-h-[calc(100vh-88px)] overflow-hidden bg-white">
@@ -148,19 +179,44 @@ export default function LegalPage({ document: slug }: LegalPageProps) {
             </header>
 
             <div className="px-4 py-6 sm:px-6 sm:py-7">
-              <section aria-labelledby="policy-status-heading" className="py-4">
-                <div className="max-w-2xl">
-                  <h2 id="policy-status-heading" className="text-sm font-bold text-gray-950">
-                    Approved content is required
-                  </h2>
-                  <p className="mt-1.5 text-sm leading-6 text-gray-700">
-                    Approved legal copy has not been supplied.
+              {hasRemote && (current === null || current.status === 'loading') && (
+                <p role="status" className="py-4 text-sm text-gray-600">
+                  Loading document…
+                </p>
+              )}
+
+              {hasRemote && current?.status === 'error' && (
+                <div role="alert" className="max-w-2xl py-4">
+                  <p className="text-sm leading-6 text-gray-700">
+                    We could not load this document. Please check your connection and try again.
                   </p>
-                  <p className="mt-2.5 text-sm leading-6 text-gray-600">
-                    Once the final document is supplied, it can be published here.
-                  </p>
+                  <button
+                    type="button"
+                    onClick={retry}
+                    className="mt-3 inline-flex items-center rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm font-semibold text-gray-800 transition-colors hover:border-primary/40 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    Try again
+                  </button>
                 </div>
-              </section>
+              )}
+
+              {hasRemote && current?.status === 'ready' && <LegalMarkdown source={current.markdown} />}
+
+              {!hasRemote && (
+                <section aria-labelledby="policy-status-heading" className="py-4">
+                  <div className="max-w-2xl">
+                    <h2 id="policy-status-heading" className="text-sm font-bold text-gray-950">
+                      Approved content is required
+                    </h2>
+                    <p className="mt-1.5 text-sm leading-6 text-gray-700">
+                      Approved legal copy has not been supplied.
+                    </p>
+                    <p className="mt-2.5 text-sm leading-6 text-gray-600">
+                      Once the final document is supplied, it can be published here.
+                    </p>
+                  </div>
+                </section>
+              )}
 
               <div className="mt-6 flex flex-col gap-3 rounded-lg border border-gray-100 bg-gray-50 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
