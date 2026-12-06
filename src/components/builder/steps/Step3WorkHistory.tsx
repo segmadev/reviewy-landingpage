@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Trash2, Sparkles, Check, X, AlertCircle } from 'lucide-react';
 import { Button } from '../../ui/Button';
@@ -58,6 +58,7 @@ export default function Step3WorkHistory() {
   const [aiTarget, setAiTarget] = useState<string | null>(null);
   const [aiBullets, setAiBullets] = useState<string[]>([]);
   const [aiLoading, setAiLoading] = useState(false);
+  const aiInFlight = useRef(false);
 
 
   const update = (id: string, patch: Partial<WorkExperience>) =>
@@ -95,28 +96,33 @@ export default function Step3WorkHistory() {
   };
 
   const requestAI = async (id: string) => {
+    // Ignore repeat clicks while a request is running, so one click = one backend call.
+    if (aiInFlight.current) return;
+
     setAiTarget(id);
-    setAiLoading(true);
 
     // Find the specific entry the user clicked — only send that entry to the AI
     // so the response is contextually relevant to that position, not position 1.
     const targetEntry = entries.find((e) => e.id === id);
-    if (!targetEntry) {
+    if (!targetEntry) return;
+
+    aiInFlight.current = true;
+    setAiLoading(true);
+    setAiBullets([]);
+    try {
+      await paymentGate.gateAIFeature(
+        'Key Achievements / Responsibilities',
+        () => getAIBulletPoints(state.jobDescription, [targetEntry], conversationId),
+        'workExperience',
+        (response) => {
+          setAiBullets(response.items);
+          rememberConversation(response.conversationId);
+        }
+      );
+    } finally {
+      aiInFlight.current = false;
       setAiLoading(false);
-      return;
     }
-
-    await paymentGate.gateAIFeature(
-      'Key Achievements / Responsibilities',
-      () => getAIBulletPoints(state.jobDescription, [targetEntry], conversationId),
-      'workExperience',
-      (response) => {
-        setAiBullets(response.items);
-        rememberConversation(response.conversationId);
-      }
-    );
-
-    setAiLoading(false);
   };
 
   const acceptBullet = (id: string, bullet: string) => {
@@ -319,10 +325,25 @@ export default function Step3WorkHistory() {
               {/* AI Tailoring Button */}
               <button
                 onClick={() => requestAI(entry.id)}
-                className="flex items-center gap-2 text-xs font-medium text-primary border border-primary/30 bg-mint-50 px-3 py-1.5 rounded-lg hover:bg-primary hover:text-white transition-colors"
+                disabled={aiLoading}
+                aria-busy={aiLoading && aiTarget === entry.id}
+                className="flex items-center gap-2 text-xs font-medium text-primary border border-primary/30 bg-mint-50 px-3 py-1.5 rounded-lg hover:bg-primary hover:text-white transition-colors disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-mint-50 disabled:hover:text-primary"
               >
-                <Sparkles className="w-3.5 h-3.5" />
-                AI Tailoring — suggest bullets
+                {aiLoading && aiTarget === entry.id ? (
+                  <>
+                    <motion.div
+                      animate={{ rotate: 360 }}
+                      transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
+                      className="w-3.5 h-3.5 border-2 border-primary border-t-transparent rounded-full"
+                    />
+                    Getting suggestions…
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-3.5 h-3.5" />
+                    AI Tailoring — suggest bullets
+                  </>
+                )}
               </button>
 
               {/* AI Popup */}

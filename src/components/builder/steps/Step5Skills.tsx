@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Sparkles, X, Plus } from 'lucide-react';
 import { Button } from '../../ui/Button';
@@ -28,6 +28,7 @@ export default function Step5Skills() {
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [reasoning, setReasoning] = useState('');
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+  const suggestionsInFlight = useRef(false);
   const [custom, setCustom] = useBuilderInput('skill');
 
 
@@ -37,7 +38,10 @@ export default function Step5Skills() {
       showError('Please complete Step 1 (Job Targeting) first');
       return;
     }
+    // Ignore repeat clicks while a request is running, so one click = one backend call.
+    if (suggestionsInFlight.current) return;
 
+    suggestionsInFlight.current = true;
     setLoadingSuggestions(true);
     try {
       await paymentGate.gateAIFeature(
@@ -51,6 +55,7 @@ export default function Step5Skills() {
         }
       );
     } finally {
+      suggestionsInFlight.current = false;
       setLoadingSuggestions(false);
     }
   };
@@ -177,11 +182,14 @@ export default function Step5Skills() {
             <Sparkles className="w-4 h-4 text-primary" />
             <span className="text-sm font-medium text-gray-700">AI Suggestions</span>
             {loadingSuggestions && (
-              <motion.div
-                animate={{ rotate: 360 }}
-                transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
-                className="w-3.5 h-3.5 border-2 border-primary border-t-transparent rounded-full ml-1"
-              />
+              <>
+                <motion.div
+                  animate={{ rotate: 360 }}
+                  transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
+                  className="w-3.5 h-3.5 border-2 border-primary border-t-transparent rounded-full ml-1"
+                />
+                <span className="text-xs text-primary font-medium">Getting suggestions…</span>
+              </>
             )}
           </div>
           {suggestions.length === 0 && !loadingSuggestions && (
