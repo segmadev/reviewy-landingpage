@@ -1,0 +1,68 @@
+import { motion } from 'framer-motion';
+import { useBuilder } from '../../../context/BuilderContext';
+import { useSaveAndContinue } from '../../../hooks/useSaveAndContinue';
+
+// ── Step 1 ───────────────────────────────────────────────────────────────────
+export default function Step1JobTargeting() {
+  const { state, dispatch } = useBuilder();
+  const { saveAndContinue, isSaving } = useSaveAndContinue();
+  const value = state.jobDescription || '';
+
+  const handleNext = () => {
+    if (!value || value.trim().length === 0) return;
+    void saveAndContinue();
+  };
+
+  const isValid = value && value.trim().length > 0;
+  const charCount = value.trim().length;
+
+  return (
+    <motion.div
+      key="step1"
+      initial={{ opacity: 0, x: 20 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: -20 }}
+      className="max-w-xl"
+    >
+      <h2 className="text-3xl font-bold text-gray-900 mb-2">Job Targeting</h2>
+      <p className="text-gray-500 text-sm leading-relaxed mb-6">
+        This information helps the AI understand the job you're applying for and tailor your application accordingly. Please copy and paste the full job description advertisement below
+      </p>
+
+      {/* Input */}
+      <textarea
+        rows={6}
+        placeholder="Paste the job description for the position you're applying to…"
+        value={value}
+        onChange={(event) => {
+          const nextValue = event.target.value;
+          dispatch({ type: 'SET_JOB_DESCRIPTION', payload: nextValue });
+        }}
+        className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-white focus:border-primary focus:outline-none transition-colors text-sm text-gray-800 placeholder:text-gray-300 resize-none leading-relaxed"
+      />
+
+      <div className="flex justify-between items-center mt-2">
+        <p className="text-xs text-gray-400">Job description is required</p>
+        <p className={`text-xs font-medium ${charCount > 0 ? 'text-primary' : 'text-gray-400'}`}>
+          {charCount} characters
+        </p>
+      </div>
+
+      {/* CTA button */}
+      <div className="mt-6 pb-6 lg:pb-0">
+        <button
+          onClick={handleNext}
+          disabled={!isValid || isSaving}
+          title={!isValid ? 'Please enter a job description to continue' : ''}
+          className={`w-full lg:w-auto px-7 py-3 rounded-xl border-2 font-semibold text-sm transition-all ${
+            isValid
+              ? 'border-primary bg-mint-50 text-primary hover:bg-primary hover:text-white cursor-pointer'
+              : 'border-gray-300 bg-gray-100 text-gray-400 cursor-not-allowed'
+          }`}
+        >
+          {isSaving ? 'Saving…' : 'Save & Continue →'}
+        </button>
+      </div>
+    </motion.div>
+  );
+}
