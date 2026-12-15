@@ -2,7 +2,7 @@ import { STORAGE_KEYS } from '../config/api.config';
 import type { BuilderState } from '../context/BuilderContext';
 import type { SavedCV } from '../types/resume';
 
-const USER_DRAFTS_KEY = 'reviewyme_user_cv_drafts_v1';
+export const USER_DRAFTS_KEY = 'reviewyme_user_cv_drafts_v1';
 export const LEGACY_BUILDER_CACHE_KEY = 'rym_builder_cache';
 
 interface StoredBuilderDraft {
@@ -117,6 +117,23 @@ export function mergeBuilderDrafts(userId: string, resumes: SavedCV[], offline =
     });
   }
   return [...merged.values()];
+}
+
+/** This account's local CV drafts that contain progress, one per CV. Used before logout. */
+export function getPendingDraftStates(userId: string): BuilderState[] {
+  const account = readStore()[userId];
+  if (!account?.state) return [];
+  const candidates = [account.state, ...Object.values(account.drafts || {}).map((item) => item.state)];
+  const seen = new Set<string>();
+  const pending: BuilderState[] = [];
+  for (const state of candidates) {
+    if (!hasBuilderProgress(state)) continue;
+    const key = state.draftId || state.submittedCvId || 'default';
+    if (seen.has(key)) continue;
+    seen.add(key);
+    pending.push(state);
+  }
+  return pending;
 }
 
 export function hasBuilderProgress(state: BuilderState): boolean {

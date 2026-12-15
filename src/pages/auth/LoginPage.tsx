@@ -9,6 +9,16 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import SignupLegalAgreement from '../../components/legal/SignupLegalAgreement';
 import { TERMS_VERSION } from '../../config/consent';
+import { deleteAnonymousDraft, getAnonymousDraft } from '../../services/anonymousSession';
+
+/** Whether a CV draft from before sign-up is stored in this browser. */
+function hasPreSignupDraft(): boolean {
+  try {
+    return getAnonymousDraft() !== null;
+  } catch {
+    return false;
+  }
+}
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -35,6 +45,7 @@ export default function LoginPage() {
   const [hasAcceptedLegal, setHasAcceptedLegal] = useState(false);
   const [legalError, setLegalError] = useState('');
   const [verification, setVerification] = useState<VerificationPending | null>(null);
+  const [hasDraft, setHasDraft] = useState(hasPreSignupDraft);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -171,6 +182,25 @@ export default function LoginPage() {
           {error && (
             <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-100 text-red-600 text-sm">
               {error}
+            </div>
+          )}
+
+          {hasDraft && !verification && (
+            <div role="status" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              <p>
+                You have a CV draft saved on this device. On a shared computer, delete it if you don't want the next
+                person to see it.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteAnonymousDraft();
+                  setHasDraft(false);
+                }}
+                className="mt-2 cursor-pointer font-semibold text-amber-900 underline underline-offset-2 hover:text-amber-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                Delete draft
+              </button>
             </div>
           )}
 

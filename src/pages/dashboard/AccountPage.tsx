@@ -255,7 +255,7 @@ export default function AccountPage() {
 
   const handleLogout = async () => {
     try {
-      await logout();
+      if (!(await logout())) return;
       showToast('Logged out successfully');
       navigate('/');
     } catch {
@@ -267,7 +267,7 @@ export default function AccountPage() {
     setDeleting(true);
     try {
       await deleteAccount();
-      await logout();
+      await logout({ skipDraftSave: true });
       navigate('/');
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Failed to delete account. Please try again.');

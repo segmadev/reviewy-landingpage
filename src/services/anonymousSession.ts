@@ -1,11 +1,12 @@
 /**
- * Manages anonymous user sessions stored in localStorage
- * Draft CVs are stored locally and expire after 78 hours
+ * Manages anonymous user sessions stored in localStorage.
+ * Draft CVs stay on the device until the user signs up, deletes them, or they go untouched
+ * for 30 days. Each save moves the expiry forward (rolling expiry).
  */
 
 const SESSION_PREFIX = 'anon_session_';
 const DRAFT_PREFIX = 'anon_draft_';
-const SESSION_EXPIRY = 78 * 60 * 60 * 1000; // 78 hours in milliseconds
+const SESSION_EXPIRY = 30 * 24 * 60 * 60 * 1000; // 30 days of inactivity
 
 export interface AnonymousSession {
   id: string;
@@ -68,6 +69,9 @@ export const getCurrentSession = (): AnonymousSession | null => {
 export const saveAnonymousDraft = (draftData: any, draftId: string = 'default'): void => {
   const session = getOrCreateSession();
   const draftKey = DRAFT_PREFIX + session.id + '_' + draftId;
+
+  // Rolling expiry: 30 days from the latest change.
+  session.expiresAt = Date.now() + SESSION_EXPIRY;
 
   const draft = {
     data: draftData,

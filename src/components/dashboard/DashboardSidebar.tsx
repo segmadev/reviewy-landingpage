@@ -21,7 +21,9 @@ export default function DashboardSidebar({ isMobile = false, onItemClick }: Dash
   const { user, logout } = useAuth();
   const startNewCV = useStartNewCV();
 
-  const handleLogout = () => { logout(); navigate('/auth/login'); };
+  const handleLogout = async () => {
+    if (await logout()) navigate('/auth/login');
+  };
   const handleNavigate = (path: string, startsNewCv = false) => {
     onItemClick?.();
     if (startsNewCv) startNewCV();

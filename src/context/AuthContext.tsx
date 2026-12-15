@@ -5,6 +5,8 @@ import { tokenManager, http, SESSION_EXPIRED_EVENT } from '../services/http-clie
 import { getUserProfile } from '../services/api';
 import { clearSignedInUserStorage } from '../services/userSessionStorage';
 import { resetCredits } from '../services/creditStore';
+import { getStoredBuilderUserId } from '../services/builderDraftStorage';
+import { savePendingDraftsBeforeLogout } from '../services/draftSaveOnLogout';
 
 interface AuthState {
   user: User | null;
@@ -14,10 +16,16 @@ interface AuthState {
   isLoading: boolean;
 }
 
+interface LogoutOptions {
+  /** Skip saving local CV changes first (used after the account has been deleted). */
+  skipDraftSave?: boolean;
+}
+
 interface AuthContextValue extends AuthState {
   isSessionExpired: boolean;
   login: (accessToken: string, refreshToken: string, user?: User) => void;
-  logout: () => Promise<void>;
+  /** Resolves false when the user chooses to stay signed in because changes could not be saved. */
+  logout: (options?: LogoutOptions) => Promise<boolean>;
   fetchProfile: (token?: string) => Promise<void>;
 }
 
@@ -146,15 +154,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const currentUserId = state.user?.id;
 
-  const logout = useCallback(async () => {
+  /** Clears this browser's signed-in data and state. Makes no network call. */
+  const endLocalSession = useCallback(() => {
     sessionGeneration.current += 1;
     setIsSessionExpired(false);
-    // Start the request while the current access token is still available, then
-    // clear the browser session synchronously instead of waiting on the network.
-    const logoutRequest = currentUserId
-      ? http.delete(`/user/logout/${currentUserId}`)
-      : null;
-
     tokenManager.clearTokens();
     clearSignedInUserStorage();
     resetCredits();
@@ -165,6 +168,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isAuthenticated: false,
       isLoading: false,
     });
+  }, []);
+
+  // Storage events fire in the other open tabs when this tab removes the access token,
+  // so a logout (or a session that ends) signs out every tab.
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === STORAGE_KEYS.ACCESS_TOKEN && event.newValue === null) {
+        endLocalSession();
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, [endLocalSession]);
+
+  const logout = useCallback(async (options: LogoutOptions = {}): Promise<boolean> => {
+    // Save local CV changes to the server first. While the access token is still valid,
+    // the save can refresh it if needed.
+    const draftOwner = currentUserId ?? getStoredBuilderUserId();
+    if (draftOwner && !options.skipDraftSave) {
+      const result = await savePendingDraftsBeforeLogout(draftOwner);
+      if (result.failed > 0) {
+        const countLabel = result.failed === 1 ? '1 CV change' : `${result.failed} CV changes`;
+        const discard = window.confirm(
+          `We could not save ${countLabel} to your account. Press OK to log out and discard them, or Cancel to stay signed in and try again.`
+        );
+        if (!discard) return false;
+      }
+    }
+
+    // Start the request while the current access token is still available, then
+    // clear the browser session synchronously instead of waiting on the network.
+    const logoutRequest = currentUserId
+      ? http.delete(`/user/logout/${currentUserId}`)
+      : null;
+
+    endLocalSession();
 
     if (logoutRequest) {
       try {
@@ -174,7 +213,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         console.error('Logout API call failed:', error);
       }
     }
-  }, [currentUserId]);
+    return true;
+  }, [currentUserId, endLocalSession]);
 
   return (
     <AuthContext.Provider value={{ ...state, isSessionExpired, login, logout, fetchProfile }}>

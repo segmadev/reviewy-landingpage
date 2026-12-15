@@ -189,7 +189,7 @@ const Navbar: React.FC = () => {
                       <div className="border-t border-gray-200">
                         <button
                           onClick={async () => {
-                            await logout();
+                            if (!(await logout())) return;
                             setProfileDropdownOpen(false);
                             navigate('/');
                           }}
@@ -275,7 +275,7 @@ const Navbar: React.FC = () => {
                       size="md"
                       className="w-full flex items-center justify-center gap-2"
                       onClick={async () => {
-                        await logout();
+                        if (!(await logout())) return;
                         navigate('/');
                         setMobileOpen(false);
                       }}
