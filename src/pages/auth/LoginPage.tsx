@@ -7,7 +7,8 @@ import { loginJobSeeker, registerUser, type SignupData, type SignupTokens, type 
 import SignupVerificationStep from '../../components/auth/SignupVerificationStep';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import LegalConsentCheckbox from '../../components/legal/LegalConsentCheckbox';
+import SignupLegalAgreement from '../../components/legal/SignupLegalAgreement';
+import { TERMS_VERSION } from '../../config/consent';
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -32,6 +33,7 @@ export default function LoginPage() {
     password: '',
   });
   const [hasAcceptedLegal, setHasAcceptedLegal] = useState(false);
+  const [legalError, setLegalError] = useState('');
   const [verification, setVerification] = useState<VerificationPending | null>(null);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -108,17 +110,18 @@ export default function LoginPage() {
     setError('');
 
     if (!hasAcceptedLegal) {
-      const message = 'Please agree to the Terms & Conditions and Privacy Policy to create an account.';
-      setError(message);
-      showError(message);
+      setLegalError('Tick the box to agree to the Terms & Conditions to create your account.');
       return;
     }
+    setLegalError('');
 
     setLoading(true);
     try {
       const signupData: SignupData = {
         email: signupForm.email,
         password: signupForm.password,
+        termsVersion: TERMS_VERSION,
+        termsAcceptedAt: new Date().toISOString(),
       };
 
       const res = await registerUser(signupData);
@@ -221,15 +224,19 @@ export default function LoginPage() {
                 </div>
               </div>
 
-              <LegalConsentCheckbox
+              <SignupLegalAgreement
                 id="account-signup-legal-consent"
                 checked={hasAcceptedLegal}
-                onChange={setHasAcceptedLegal}
+                error={legalError}
+                onChange={(checked) => {
+                  setHasAcceptedLegal(checked);
+                  if (checked) setLegalError('');
+                }}
               />
 
               <Button
                 type="submit"
-                disabled={loading || !hasAcceptedLegal}
+                disabled={loading}
                 size="lg"
                 className="w-full mt-4"
               >

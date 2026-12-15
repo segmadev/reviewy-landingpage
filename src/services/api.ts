@@ -53,6 +53,10 @@ export class UnauthorizedError extends Error {
 export interface SignupData {
   email: string;
   password: string;
+  /** Terms version the user agreed to. Stored on the account (backend field to confirm). */
+  termsVersion?: string;
+  /** ISO 8601 time of the agreement. */
+  termsAcceptedAt?: string;
 }
 
 /** Reason text from an error body; the backend sends it as `reason` (fallback: `message`). */

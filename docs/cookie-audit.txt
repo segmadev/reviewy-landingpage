@@ -1,0 +1,130 @@
+ReviewyMe frontend cookie and storage audit (from source code)
+=============================================================
+
+Method: static review of src/ and index.html, plus the request and response
+shapes used by src/services/api.ts, http-client.ts and signupVerification.ts.
+Browser DevTools values (logged out and logged in, with production token
+lifetimes) still need a live check. Google Analytics IDs and cookie names are
+pending from the owner.
+
+
+1. Cookies
+----------
+Set by frontend code: NONE. The code never calls document.cookie.
+
+Sent to the API gateway: NONE from the app. All requests use fetch with the
+default credentials mode, and the app never sets credentials: 'include'. The
+gateway is on a different origin, so browser cookies are not sent on these
+calls. Auth is sent as an Authorization: Bearer header.
+
+Set by the backend: unknown from code. The app never reads Set-Cookie, so
+check the Set-Cookie headers in DevTools on /user/login and /user/signup.
+
+Third-party cookies: none from code. Google Analytics, Google Ads, Meta Pixel
+and TikTok Pixel are not loaded anywhere in the repo today. Stripe and the
+payment provider are not loaded client-side either. PaymentModal opens
+response.paymentLink in a new tab.
+
+Fonts: src/index.css imports Google Fonts (fonts.googleapis.com,
+fonts.gstatic.com). This is a third-party request, not a tracker, but it can
+be listed in the policy as a "similar technology" if you want it.
+
+
+2. Local storage (origin of the site)
+-------------------------------------
+Key                                   Set by                                   Purpose                                  Category
+------------------------------------  ---------------------------------------  ---------------------------------------  --------------------------
+rym_access_token                      AuthContext / http-client (login,        Bearer token for API calls               Strictly necessary
+                                      signup, refresh)
+rym_refresh_token                     same                                     Refresh the access token                 Strictly necessary
+rym_user                              AuthContext (login, profile fetch)       Cached signed-in user object             Strictly necessary
+rym_resume_id                         BuilderPage (after CV create/save)       ID of the CV being edited                Strictly necessary (CV draft)
+rym_builder_cache                     useAutoSave (legacy)                     CV draft checkpoint                      Strictly necessary (CV draft)
+rym_cv_library                        cvLibrary.ts                             Saved CVs on this device                 Strictly necessary (CV draft)
+rym_active_cv_id                      cvLibrary.ts                             Active CV pointer                        Strictly necessary (CV draft)
+reviewyme_user_cv_drafts_v1           builderDraftStorage.ts                   Per-user CV drafts                       Strictly necessary (CV draft)
+anon_session_current                  anonymousSession.ts                      Anonymous session, expires after 78 h    Strictly necessary (CV draft)
+anon_draft_<id>                       anonymousSession.ts                      Anonymous CV draft                       Strictly necessary (CV draft)
+rym_pref_autosave                    DashboardPage (on mount, always written) Autosave preference                      Preferences
+rym_pref_hints                       DashboardPage (on mount, always written) Hints preference                         Preferences
+reviewyme_cookie_consent_v1          CookieConsentBanner (current build)      Consent choice. Current build writes      Strictly necessary
+                                                                              {choice, version:1, savedAt}. The new
+                                                                              record is version 2 with the four flags.
+
+Notes:
+- clearSignedInUserStorage() (logout) removes EVERY key starting with "rym_".
+  That includes rym_pref_autosave and rym_pref_hints. So logging out resets
+  the editor preferences. This is a behaviour to confirm with you.
+- The guide's withdrawal step deletes rym_pref_ keys only. It does not touch
+  the CV draft keys.
+
+
+3. Session storage
+------------------
+Key                     Set by                    Purpose                          Category
+----------------------  ------------------------  -------------------------------  --------------------------
+paymentTransactionId    PaymentModal (before      Pending payment check after      Strictly necessary (payments)
+                        redirect)                 returning from the provider
+paymentTimestamp        PaymentModal              Age of the pending payment       Strictly necessary (payments)
+
+Cleared on logout (userSessionStorage.ts).
+
+
+4. Token names and durations
+----------------------------
+Names: rym_access_token, rym_refresh_token (see above).
+Durations: NOT in the code. The app only reads the token. The refresh
+threshold is 300000 ms (5 minutes), which is the refresh-before-expiry margin
+in api.config.ts, not the token lifetime. Check the "exp" claim in the JWT
+payload (decode the token from DevTools, do not paste it into chat) to get
+the real access and refresh lifetimes.
+
+
+5. Request and response patterns relevant to consent
+----------------------------------------------------
+Login         POST /user/login              body {email,password}
+                                             response {accessToken, refreshToken, user}
+Signup        POST /user/signup             body {email,password}
+                                             201 {accessToken, refreshToken, tokenType}
+                                             202 {verificationId, email, expiresAt, resendAvailableAt}
+Verify OTP    POST /user/signup/verify      body {verificationId, otp}; 201 tokens
+Resend OTP    POST /user/signup/resend      body {verificationId}
+Refresh       POST /user/refresh-token      body {refreshToken}
+Logout        DELETE /user/logout/{id}      Bearer header
+Legal text    GET  /content?type=<slug>     text/markdown
+              slugs: privacy-policy, terms, disclaimer, cookies, refunds
+Payment       POST /payment/initiate        response {paymentLink, ...} opened in a new tab
+
+No endpoint exists yet for logging consent choices (the guide asks for one)
+or for recording Terms version and acceptance time. Those are backend
+requests, listed in section 7.
+
+
+6. Pre-consent behaviour (current build, before this change)
+------------------------------------------------------------
+- The dashboard writes rym_pref_autosave and rym_pref_hints on every mount,
+  before any choice. Under the guide this must be gated on the Preferences
+  category.
+- Tokens and the CV draft are written as soon as a user signs in or edits.
+  These are strictly necessary.
+- No analytics or advertising code exists to gate yet.
+
+
+7. Backend items needed (not frontend)
+--------------------------------------
+- Consent log endpoint (optional, guide section 5).
+- Accept termsVersion and termsAcceptedAt on POST /user/signup and store them
+  on the account (guide section 6).
+- A country signal on the request (for the UK and EEA defaults), for example a
+  CDN header such as CF-IPCountry, or a country field the backend returns.
+  Without it the frontend cannot show UK defaults separately from EEA ones.
+- Set-Cookie headers, if the backend sets any, need to go in the audit too.
+
+
+8. Placeholders waiting for the owner
+-------------------------------------
+- GA4 measurement ID (VITE_GA_MEASUREMENT_ID)
+- Google Ads conversion ID (VITE_GOOGLE_ADS_ID)
+- Meta Pixel ID (VITE_META_PIXEL_ID)
+- TikTok Pixel ID (VITE_TIKTOK_PIXEL_ID)
+- Google Analytics cookie names as confirmed for production

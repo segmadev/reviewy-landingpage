@@ -21,6 +21,7 @@ import { useStartNewCV } from '../../hooks/useStartNewCV';
 import type { SavedCV } from '../../types/resume';
 import { clearBuilderDraft, loadBuilderDraft, mergeBuilderDrafts } from '../../services/builderDraftStorage';
 import { waitForBuilderSave } from '../../hooks/useAutoSave';
+import { readPreferenceFlag, writePreferenceFlag } from '../../services/cookieConsent';
 import { TEMPLATES } from '../../components/templates';
 import type { TemplateOptions } from '../../components/templates';
 
@@ -463,11 +464,11 @@ export default function DashboardPage() {
   const printRef = useRef<HTMLDivElement>(null);
 
   // Preferences
-  const [autoSave,  setAutoSave]  = useState(() => localStorage.getItem('rym_pref_autosave') !== 'false');
-  const [showHints, setShowHints] = useState(() => localStorage.getItem('rym_pref_hints')    !== 'false');
+  const [autoSave,  setAutoSave]  = useState(() => readPreferenceFlag('rym_pref_autosave', true));
+  const [showHints, setShowHints] = useState(() => readPreferenceFlag('rym_pref_hints', true));
 
-  useEffect(() => { localStorage.setItem('rym_pref_autosave', String(autoSave)); }, [autoSave]);
-  useEffect(() => { localStorage.setItem('rym_pref_hints',    String(showHints)); }, [showHints]);
+  useEffect(() => { writePreferenceFlag('rym_pref_autosave', autoSave); }, [autoSave]);
+  useEffect(() => { writePreferenceFlag('rym_pref_hints', showHints); }, [showHints]);
 
   useEffect(() => {
     let cancelled = false;

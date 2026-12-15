@@ -1,6 +1,10 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { LEGAL_LINKS } from '../config/legal';
+import { openCookieSettings } from '../services/cookieConsent';
+
+const cookieSettingsButtonClass =
+  'text-xs font-medium text-gray-500 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
 interface FooterProps {
   variant?: 'marketing' | 'compact';
@@ -22,6 +26,9 @@ const Footer: React.FC<FooterProps> = ({ variant = 'marketing' }) => {
                 {item.label}
               </Link>
             ))}
+            <button type="button" onClick={openCookieSettings} className={cookieSettingsButtonClass}>
+              Cookie settings
+            </button>
           </nav>
         </div>
       </footer>
@@ -48,6 +55,13 @@ const Footer: React.FC<FooterProps> = ({ variant = 'marketing' }) => {
                 {item.label}
               </Link>
             ))}
+            <button
+              type="button"
+              onClick={openCookieSettings}
+              className="hover:text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              Cookie settings
+            </button>
           </nav>
         </div>
 
