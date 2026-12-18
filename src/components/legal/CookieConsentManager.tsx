@@ -123,7 +123,7 @@ const CATEGORIES: CategoryDefinition[] = [
     key: 'analytics',
     title: 'Performance and analytics',
     description: 'Helps us understand how the site is used, how quickly it loads and where errors happen.',
-    status: 'Off until you agree',
+    status: 'On, can be switched off',
   },
   {
     key: 'advertising',

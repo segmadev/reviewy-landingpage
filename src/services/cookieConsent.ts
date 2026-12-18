@@ -25,13 +25,13 @@ export interface ConsentRecord extends ConsentPurposes {
 const CATEGORIES: ConsentCategory[] = ['preferences', 'analytics', 'advertising'];
 
 /**
- * Used until the visitor chooses. Preferences are on (UK appearance exception). Analytics and
- * advertising stay off. Without a trusted country signal, every new visitor gets the EEA-safe
- * default; UK analytics-on needs a country value from the backend (see docs/cookie-audit.txt).
+ * Used until the visitor chooses. Preferences and analytics are on. Advertising stays off.
+ * Note: the consent guide asks for analytics off for EEA visitors until they agree. This
+ * default is on for everyone, so it needs legal sign-off before production tracking IDs are set.
  */
 export const PRE_CHOICE_DEFAULTS: ConsentPurposes = {
   preferences: true,
-  analytics: false,
+  analytics: true,
   advertising: false,
 };
 

@@ -42,7 +42,7 @@ describe('cookie consent record', () => {
   it('uses the pre-choice defaults when nothing is saved', () => {
     expect(getCurrentConsent()).toBeNull();
     expect(effectiveConsent()).toEqual(PRE_CHOICE_DEFAULTS);
-    expect(PRE_CHOICE_DEFAULTS).toEqual({ preferences: true, analytics: false, advertising: false });
+    expect(PRE_CHOICE_DEFAULTS).toEqual({ preferences: true, analytics: true, advertising: false });
   });
 
   it('treats an old record version as missing', () => {
