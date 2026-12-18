@@ -102,7 +102,6 @@ interface CategoryDefinition {
   key: ConsentCategory | 'strictlyNecessary';
   title: string;
   description: string;
-  status: string;
 }
 
 const CATEGORIES: CategoryDefinition[] = [
@@ -111,26 +110,22 @@ const CATEGORIES: CategoryDefinition[] = [
     title: 'Strictly necessary',
     description:
       'Keeps you signed in, protects your account and payments, saves your CV draft and records your cookie choice.',
-    status: 'Always on',
   },
   {
     key: 'preferences',
     title: 'Preferences',
     description: 'Remembers your autosave and on-screen hint settings.',
-    status: 'On, can be switched off',
   },
   {
     key: 'analytics',
     title: 'Performance and analytics',
     description: 'Helps us understand how the site is used, how quickly it loads and where errors happen.',
-    status: 'On, can be switched off',
   },
   {
     key: 'advertising',
     title: 'Advertising and marketing',
     description:
       'Lets us and our partners (Meta, Google and TikTok) measure our ads and show you relevant ones.',
-    status: 'Off',
   },
 ];
 
@@ -198,7 +193,6 @@ function SettingsDialog({
                   <p id={labelId} className="text-sm font-semibold text-gray-900">
                     {category.title}
                   </p>
-                  <p className="mt-0.5 text-xs font-medium text-gray-500">{category.status}</p>
                   <p className="mt-1 text-xs leading-5 text-gray-600">{category.description}</p>
                 </div>
                 <Switch
