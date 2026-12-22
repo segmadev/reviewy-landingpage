@@ -128,3 +128,32 @@ requests, listed in section 7.
 - Meta Pixel ID (VITE_META_PIXEL_ID)
 - TikTok Pixel ID (VITE_TIKTOK_PIXEL_ID)
 - Google Analytics cookie names as confirmed for production
+
+
+9. LIVE CHECK (local dev build, browser DevTools storage view)
+--------------------------------------------------------------
+Logged out, clean browser (home page /, sign-up /auth/login?mode=signup):
+- Cookies: none.
+- Session storage: none.
+- Local storage: none until a choice is made.
+- Third-party requests: Google Fonts only (fonts.googleapis.com, fonts.gstatic.com).
+- Scripts: app bundle only. No analytics, ads or pixel scripts (no IDs configured).
+
+Logged out, after "Accept all":
+- Local storage: reviewyme_cookie_consent_v1 = {"version":2,"preferences":true,"analytics":true,"advertising":true,"timestamp":"<ISO 8601>"}
+  This is local storage, NOT a cookie. Valid for 12 months.
+- No tracking scripts load, because the tracking IDs are empty.
+
+Editor preferences (local storage, written only while Preferences is on):
+- rym_pref_autosave  ("true" / "false")
+- rym_pref_hints     ("true" / "false")
+  Removed on logout (rym_ prefix clean-up) and on withdrawal of Preferences.
+
+Pre-sign-up CV draft (local storage):
+- anon_session_current and anon_draft_<session>_default
+- Expires 30 days after the last change.
+
+Logged in: NOT YET CHECKED. Needs a real sign-in. Expected local storage keys:
+- rym_access_token, rym_refresh_token, rym_user, rym_resume_id, rym_cv_library,
+  rym_active_cv_id, rym_builder_cache, reviewyme_user_cv_drafts_v1
+- Token lifetimes: read the "exp" and "iat" claims from the JWT (do not copy the token).
