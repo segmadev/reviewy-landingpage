@@ -65,11 +65,102 @@ export function downloadAsPDF(el: HTMLElement, filename: string) {
   });
 }
 
+const LAYOUT_DISPLAYS = ['flex', 'inline-flex', 'grid', 'inline-grid'];
+const LAYOUT_PROPS = [
+  'display', 'flex-direction', 'flex-wrap', 'align-items', 'justify-content',
+  'gap', 'row-gap', 'column-gap', 'grid-template-columns', 'grid-template-rows',
+];
+
+/**
+ * Word ignores flexbox and grid, so it stacks a two-column CV into one column.
+ * This returns a copy where each flex/grid box is a table with the same cells,
+ * widths and gaps, which Word lays out correctly.
+ */
+export function flattenLayoutForWord(source: HTMLElement): HTMLElement {
+  const clone = source.cloneNode(true) as HTMLElement;
+  // Index-aligned pairs: each original element and its clone. Captured before
+  // any DOM changes, so the pairs stay valid while we rewrite parents.
+  const srcEls = [source, ...Array.from(source.querySelectorAll<HTMLElement>('*'))];
+  const dstEls = [clone, ...Array.from(clone.querySelectorAll<HTMLElement>('*'))];
+
+  srcEls.forEach((src, i) => {
+    const dst = dstEls[i];
+    const cs = getComputedStyle(src);
+    if (!LAYOUT_DISPLAYS.includes(cs.display) || !dst.parentNode) return;
+
+    const items = Array.from(dst.children) as HTMLElement[];
+    if (!items.length) return;
+
+    const srcItems = Array.from(src.children) as HTMLElement[];
+    const isGrid = cs.display.includes('grid');
+    const isColumn = !isGrid && cs.flexDirection.startsWith('column');
+    const colCount = isColumn
+      ? 1
+      : isGrid
+        ? Math.max(1, cs.gridTemplateColumns.split(' ').filter(Boolean).length)
+        : items.length;
+
+    // Column widths come from the measured layout. If nothing is measured
+    // (hidden or no layout), fall back to equal columns.
+    const colW = Array.from({ length: colCount }, (_, c) =>
+      isColumn ? 100 : srcItems[c]?.getBoundingClientRect().width ?? 0);
+    const sum = colW.reduce((a, b) => a + b, 0);
+    const pct = colW.map(w => (sum > 0 ? (w / sum) * 100 : 100 / colCount));
+
+    const colGap = isColumn ? 0 : parseFloat(cs.columnGap) || 0;
+    const rowGap = parseFloat(cs.rowGap) || 0;
+
+    const table = document.createElement('table');
+    table.setAttribute('cellpadding', '0');
+    table.setAttribute('cellspacing', '0');
+    table.setAttribute('width', '100%');
+    table.style.cssText = 'width:100%;border-collapse:collapse;table-layout:fixed;';
+
+    for (let r = 0; r < items.length; r += colCount) {
+      if (r > 0 && rowGap) {
+        const spacer = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = colCount;
+        td.style.cssText = `height:${rowGap}px;font-size:1px;line-height:1px;padding:0;`;
+        td.innerHTML = '&nbsp;';
+        spacer.appendChild(td);
+        table.appendChild(spacer);
+      }
+      const tr = document.createElement('tr');
+      items.slice(r, r + colCount).forEach((item, c) => {
+        const td = document.createElement('td');
+        td.setAttribute('valign', 'top');
+        td.setAttribute('width', `${pct[c].toFixed(2)}%`);
+        td.style.cssText = `width:${pct[c].toFixed(2)}%;vertical-align:top;padding:0;`
+          + (c > 0 && colGap ? `padding-left:${colGap}px;` : '');
+        // The cell sets the width now, so the child fills it instead of keeping
+        // its own fixed px width (which would overflow the cell).
+        item.style.width = '100%';
+        item.style.boxSizing = 'border-box';
+        item.style.flexShrink = '';
+        td.appendChild(item);
+        tr.appendChild(td);
+      });
+      table.appendChild(tr);
+    }
+
+    // Keep the box's own look (background, padding, size) on a wrapper div.
+    const wrapper = document.createElement('div');
+    wrapper.setAttribute('style', dst.getAttribute('style') || '');
+    LAYOUT_PROPS.forEach(p => wrapper.style.removeProperty(p));
+    wrapper.appendChild(table);
+    dst.replaceWith(wrapper);
+  });
+
+  return clone;
+}
+
 /**
  * DOC — Word-compatible HTML file downloaded directly.
- * Uses the element's innerHTML content; Word interprets basic HTML.
+ * Flex/grid layouts are converted to tables first, since Word cannot render them.
  */
 export function downloadAsDoc(el: HTMLElement, filename: string) {
+  const body = flattenLayoutForWord(el).innerHTML;
   const html = `<!DOCTYPE html>
 <html xmlns:o="urn:schemas-microsoft-com:office:office"
       xmlns:w="urn:schemas-microsoft-com:office:word"
@@ -94,7 +185,7 @@ export function downloadAsDoc(el: HTMLElement, filename: string) {
     @page { margin: 1.5cm; size: A4; }
   </style>
 </head>
-<body>${el.innerHTML}</body>
+<body>${body}</body>
 </html>`;
 
   const blob = new Blob(['﻿', html], { type: 'application/msword' });
