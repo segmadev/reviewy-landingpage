@@ -40,11 +40,24 @@ export function downloadAsPDF(el: HTMLElement, filename: string) {
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `
+    @page { margin: 0; size: A4 portrait; }
     @media print {
       html, body { margin: 0 !important; padding: 0 !important; background: white !important; }
       body > *:not(#${CLONE_ID}) { display: none !important; visibility: hidden !important; }
-      #${CLONE_ID} { display: block !important; visibility: visible !important; position: static !important; width: 100% !important; }
-      @page { margin: 0; size: A4 portrait; }
+      #${CLONE_ID} { display: block !important; visibility: visible !important; position: static !important; width: 210mm !important; margin: 0 !important; }
+      /* Keep the template's colour blocks (sidebar, header bands, pills) when the
+         print dialog has "Background graphics" turned off, which is the default. */
+      #${CLONE_ID}, #${CLONE_ID} * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      /* Templates set min-height: 297mm plus padding. With content-box sizing that
+         is taller than one A4 page, which adds a blank second page. Border-box
+         makes the padding part of the 297mm, so a short CV stays on one page. */
+      #${CLONE_ID} [style*="min-height"] { box-sizing: border-box !important; min-height: 296.5mm !important; }
+      /* CVPreview wraps the template in an inline-block, which adds a few px of
+         line-box gap below it and can push a short CV onto a second page. */
+      #${CLONE_ID} div[style*="inline-block"] { display: block !important; }
     }
   `;
 
@@ -228,6 +241,8 @@ export async function downloadAsImage(el: HTMLElement, filename: string) {
       width: 794,
       height: clone.scrollHeight,
       windowWidth: 794,
+      // Without this, html2canvas clips to the browser window height, which cuts off long CVs.
+      windowHeight: clone.scrollHeight,
     });
 
     canvas.toBlob(blob => {
