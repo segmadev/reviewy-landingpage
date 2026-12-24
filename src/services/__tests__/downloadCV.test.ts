@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { flattenLayoutForWord } from '../downloadCV';
+import { flattenLayoutForWord, fitForWord } from '../downloadCV';
 
 function makeCv(): HTMLElement {
   const host = document.createElement('div');
@@ -55,5 +55,27 @@ describe('flattenLayoutForWord', () => {
     // 3 items in a 2-column grid -> rows of 2 and 1
     expect(cellCounts).toEqual([2, 1]);
     host.remove();
+  });
+});
+
+describe('fitForWord', () => {
+  it('caps boxes wider than the A4 text width and drops min-height', () => {
+    const root = document.createElement('div');
+    root.innerHTML = `<div style="width:793.7px;min-height:1122px;padding:10px;">
+      <span style="width:24px;">small</span></div>`;
+    fitForWord(root);
+    const big = root.firstElementChild as HTMLElement;
+    expect(big.style.width).toBe('100%');
+    expect(big.style.minHeight).toBe('');
+    expect(big.style.boxSizing).toBe('border-box');
+    const small = root.querySelector('span') as HTMLElement;
+    expect(small.style.width).toBe('24px');
+  });
+
+  it('turns inline-block wrappers into blocks', () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<div style="position:relative;display:inline-block;">x</div>';
+    fitForWord(root);
+    expect((root.firstElementChild as HTMLElement).style.display).toBe('block');
   });
 });

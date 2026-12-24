@@ -172,8 +172,30 @@ export function flattenLayoutForWord(source: HTMLElement): HTMLElement {
  * DOC — Word-compatible HTML file downloaded directly.
  * Flex/grid layouts are converted to tables first, since Word cannot render them.
  */
+/** Usable width of an A4 page in Word at 1.5 cm margins, in CSS px (96 dpi). */
+const WORD_TEXT_WIDTH_PX = 680;
+
+/**
+ * Word lays out fixed-size boxes literally. Template roots are 794px wide and
+ * have a min-height of a full A4 page, so Word splits and pushes content off
+ * the page. Make wide boxes fill the page width and drop min-heights.
+ */
+export function fitForWord(root: HTMLElement): HTMLElement {
+  root.querySelectorAll<HTMLElement>('*').forEach(node => {
+    node.style.removeProperty('min-height');
+    if (node.style.display === 'inline-block') node.style.display = 'block';
+    const w = parseFloat(node.style.width);
+    if (node.style.width.endsWith('px') && w > WORD_TEXT_WIDTH_PX) {
+      node.style.width = '100%';
+      // Keep padding inside the 100%, otherwise the box grows past the page.
+      node.style.boxSizing = 'border-box';
+    }
+  });
+  return root;
+}
+
 export function downloadAsDoc(el: HTMLElement, filename: string) {
-  const body = flattenLayoutForWord(el).innerHTML;
+  const body = fitForWord(flattenLayoutForWord(el)).innerHTML;
   const html = `<!DOCTYPE html>
 <html xmlns:o="urn:schemas-microsoft-com:office:office"
       xmlns:w="urn:schemas-microsoft-com:office:word"
